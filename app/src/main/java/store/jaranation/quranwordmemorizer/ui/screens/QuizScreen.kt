@@ -13,10 +13,12 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material.icons.rounded.School
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.flow.map
 import store.jaranation.quranwordmemorizer.data.preferences.QuizSource
 import store.jaranation.quranwordmemorizer.ui.components.ArabicText
 import store.jaranation.quranwordmemorizer.ui.components.GroupLabel
@@ -51,6 +54,13 @@ internal fun optionState(option: String, answer: String, picked: String?) = when
     else -> OptionState.OTHER
 }
 
+/** An honest way out, so nobody has to guess. */
+@Composable
+internal fun DontKnowButton(enabled: Boolean, onClick: () -> Unit) = SoftButton(
+    "I don\u2019t know", Modifier.fillMaxWidth(), enabled = enabled, color = MaterialTheme.colorScheme.surfaceVariant,
+    ink = MaterialTheme.colorScheme.onSurface, onClick = onClick
+)
+
 /** Shown after a wrong answer, so the right one is read before moving on. */
 @Composable
 internal fun ContinueBar(visible: Boolean, onContinue: () -> Unit) {
@@ -69,6 +79,9 @@ fun QuizScreen(source: QuizSource, onBack: () -> Unit, viewModel: QuizViewModel 
         SubPageBody(padding) {
             when {
                 s.loading -> Unit
+                s.total == 0 -> Message(
+                    Icons.Rounded.School, "Meet some words first", "The quiz only asks about words you have already met."
+                ) { PrimaryButton("Done", onClick = onBack) }
                 s.question == null -> QuizSummary(s, { viewModel.start(source, again = true) }, onBack)
                 else -> {
                     SessionProgress(s.index, s.total)
@@ -83,7 +96,7 @@ fun QuizScreen(source: QuizSource, onBack: () -> Unit, viewModel: QuizViewModel 
 }
 
 @Composable
-private fun Question(s: QuizState, onAnswer: (String) -> Unit) {
+private fun Question(s: QuizState, onAnswer: (String?) -> Unit) {
     val q = s.question
     if (q != null) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(
@@ -96,6 +109,7 @@ private fun Question(s: QuizState, onAnswer: (String) -> Unit) {
             else Text(q.card.meaning, Modifier.padding(top = 24.dp), style = MaterialTheme.typography.displaySmall, textAlign = TextAlign.Center)
         }
         q.options.forEach { o -> OptionButton(o, !q.arabicToEnglish, optionState(o, q.correctAnswer, s.picked)) { onAnswer(o) } }
+        DontKnowButton(s.picked == null) { onAnswer(null) }
     }
 }
 

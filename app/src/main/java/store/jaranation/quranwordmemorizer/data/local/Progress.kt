@@ -13,7 +13,10 @@ import kotlinx.coroutines.flow.Flow
 /** One thing being learned. Days are epoch days in the phone's time zone. */
 @Entity(tableName = "review_card")
 data class ReviewCard(
-    /** "lemma:<id>" for Quran base words, "bank:<id>" for word bank entries. */
+    /**
+     * "lemma:<id>" for a base word, "form:<word id>" for a word as it is written in a verse, with letters joined or its
+     * shape changed, "part:<key>" for joined letters, and "bank:<id>" for entries from old versions.
+     */
     @PrimaryKey @ColumnInfo(name = "card_key") val key: String,
     @ColumnInfo(name = "lemma_id") val lemmaId: Int?,
     val arabic: String,
@@ -26,8 +29,43 @@ data class ReviewCard(
     val reps: Int = 0,
     val lapses: Int = 0,
     @ColumnInfo(name = "introduced_day") val introducedDay: Long = 0,
-    @ColumnInfo(name = "last_reviewed_at") val lastReviewedAt: Long = 0
-)
+    @ColumnInfo(name = "last_reviewed_at") val lastReviewedAt: Long = 0,
+    /** Where the word was met, for "form:" cards. */
+    @ColumnInfo(name = "word_id") val wordId: Int? = null
+) {
+    /** Shown with its meaning at least once. Only met words may be tested. */
+    val met get() = reps > 0
+}
+
+/** A surah or some verses kept on Today, with an optional reminder to read them. */
+@Entity(tableName = "passage")
+data class Passage(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val surah: Int,
+    @ColumnInfo(name = "from_verse") val from: Int,
+    @ColumnInfo(name = "to_verse") val to: Int,
+    val remind: Boolean,
+    /** One bit for each day, Monday first. */
+    val days: Int,
+    /** Minutes after midnight. */
+    val minute: Int
+) {
+    companion object {
+        const val EVERY_DAY = 127
+        const val FRIDAY = 1 shl 4
+
+        /** What a new install starts with. */
+        val STARTERS = listOf(
+            Passage(1, 18, 1, 110, true, FRIDAY, 10 * 60),
+            Passage(2, 67, 1, 30, true, EVERY_DAY, 21 * 60),
+            Passage(3, 2, 285, 286, false, EVERY_DAY, 21 * 60)
+        )
+    }
+}
+
+/** Where studying a surah goes on: the first word of the next part. */
+@Entity(tableName = "study_place")
+data class StudyPlace(@PrimaryKey val surah: Int, @ColumnInfo(name = "word_id") val wordId: Int)
 
 @Entity(tableName = "reading_day")
 data class ReadingDay(
@@ -60,14 +98,32 @@ interface ProgressDao {
     @Query("SELECT * FROM review_card WHERE card_key = :key")
     suspend fun card(key: String): ReviewCard?
 
-    @Query("SELECT lemma_id FROM review_card WHERE lemma_id IS NOT NULL")
-    suspend fun lemmaIdsWithCards(): List<Int>
+    @Query("SELECT * FROM review_card")
+    suspend fun allCards(): List<ReviewCard>
 
-    /** Cards worth a quick extra look, weakest first. */
-    @Query("SELECT * FROM review_card WHERE reps > 0 ORDER BY stage, lapses DESC, last_reviewed_at LIMIT :limit")
-    suspend fun weakest(limit: Int): List<ReviewCard>
+    @Query("SELECT * FROM passage ORDER BY id")
+    fun passages(): Flow<List<Passage>>
+
+    @Query("SELECT * FROM passage WHERE id = :id")
+    suspend fun passage(id: Int): Passage?
+
+    @Upsert suspend fun save(passage: Passage)
+
+    @Query("DELETE FROM passage WHERE id = :id")
+    suspend fun deletePassage(id: Int)
+
+    @Query("SELECT word_id FROM study_place WHERE surah = :surah")
+    suspend fun studyPlace(surah: Int): Int?
+
+    @Upsert suspend fun save(place: StudyPlace)
+
+    /** Every word already met, the one seen longest ago first. */
+    @Query("SELECT * FROM review_card WHERE reps > 0 ORDER BY last_reviewed_at, rowid")
+    suspend fun metCards(): List<ReviewCard>
 
     @Upsert suspend fun save(card: ReviewCard)
+
+    @Upsert suspend fun saveAll(cards: List<ReviewCard>)
 
     @Query("DELETE FROM review_card WHERE card_key = :key")
     suspend fun deleteCard(key: String)

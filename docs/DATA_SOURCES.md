@@ -11,6 +11,8 @@ verse's words don't line up between sources. The test `quranContentIsComplete` c
 | Translation: Rowwad (default), with footnotes | Rowwad Translation Center, https://quranenc.com, `english_rwwad` v1.0.22 (csv) | Free to republish. Don't change or remove anything, including footnotes; credit QuranEnc.com; show the version number; report mistakes to them; keep it up to date; no inappropriate ads. |
 | Translation: Itani | Talal Itani, https://clearquran.com/download/, Allah edition (txt), updated 9 October 2026 | CC BY-ND 4.0, plus permission to reformat. Commercial use allowed. Don't change any words; credit "Translation by Talal Itani, ClearQuran.com". |
 | Short meanings of the 333 core base words | `tools/core_words.tsv`, written for this app with AI help from the word-by-word meanings. Not yet checked by a scholar. | Our own |
+| Clearer meanings of 517 other base words | `tools/more_words.tsv`, written the same way, for base words whose meaning taken from one verse read badly alone. Not yet checked by a scholar. | Our own |
+| Where words come apart, and the meanings of joined letters | `tools/word_parts.py`, from the segments of the Quranic Arabic Corpus (same file as base words); the English and the 24 lesson notes were written with AI help. Not yet checked by a scholar. | Corpus: GPL as above. English: our own |
 | English surah names | `quranlab/quran`, config `en-pickthall` | Only the names are used. |
 
 ## Before selling the app or any premium feature
@@ -29,6 +31,12 @@ verse's words don't line up between sources. The test `quranContentIsComplete` c
 
 Raise `user_version` in the script and `version` in `QuranDatabase.kt` together. Phones then replace their old copy;
 the user's own progress is in a different database and isn't touched.
+
+## Version 4 of quran.db (app 1.4)
+
+Adds to `word`: `form_id` (words spelled the same share one), `plain` (nothing is joined to the base word) and `parts` (key, number of
+characters and meaning of each part, in order). Adds `ayah.word_count` and the table `joined` for the joined letters lesson. The Arabic,
+word meanings and translations are unchanged from version 3. The test `joinedPartsAlwaysAddUpToTheWord` checks every word.
 
 ## Counts
 

@@ -1,6 +1,7 @@
 package store.jaranation.quranwordmemorizer.ui.viewmodels
 
 import android.app.Application
+import androidx.compose.runtime.getValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CoroutineScope
@@ -9,6 +10,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
@@ -23,7 +25,9 @@ import store.jaranation.quranwordmemorizer.data.quran.Lemma
 import store.jaranation.quranwordmemorizer.data.quran.QuranDatabase
 import store.jaranation.quranwordmemorizer.data.quran.QuranWord
 import store.jaranation.quranwordmemorizer.data.quran.Surah
+import store.jaranation.quranwordmemorizer.learn.Mark
 import store.jaranation.quranwordmemorizer.learn.StudyRepository
+import store.jaranation.quranwordmemorizer.learn.statusOf
 import store.jaranation.quranwordmemorizer.reading.ReadingRepository
 import store.jaranation.quranwordmemorizer.reading.ReadingTracker
 
@@ -31,8 +35,11 @@ data class Verse(val ayah: Ayah, val words: List<QuranWord>) {
     val startsSurah: Boolean get() = ayah.number == 1
 }
 data class PageSection(val surah: Surah, val verses: List<Verse>, val basmalah: String?)
-data class WordDetail(val word: QuranWord, val lemma: Lemma, val reference: String, val card: ReviewCard?) {
-    val status get() = statusOf(card)
+/** A word opened from a page or a list. With [asBaseWord] it is about the base word, not the word as written in the verse. */
+data class WordDetail(
+    val word: QuranWord, val lemma: Lemma, val reference: String, val card: ReviewCard?, val asBaseWord: Boolean = false
+) {
+    val mark get() = statusOf(card)
 }
 
 class ReaderViewModel(application: Application) : AndroidViewModel(application) {
@@ -73,16 +80,15 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
     suspend fun detail(word: QuranWord) = WordDetail(
         word, quran.lemma(word.lemmaId),
         "${surahs[word.surah]?.name ?: quran.surah(word.surah).name} ${word.surah}:${word.ayah}",
-        study.card(StudyRepository.lemmaKey(word.lemmaId))
+        study.knowledge().card(word)
     )
 
-    suspend fun learn(word: QuranWord) { study.addWord(word) }
-    suspend fun markKnown(d: WordDetail) { study.markKnown(d.lemma.id, d.word) }
-    suspend fun remove(d: WordDetail) { study.remove(StudyRepository.lemmaKey(d.lemma.id)) }
+    suspend fun mark(d: WordDetail, mark: Mark) = study.mark(d.word, mark)
+    suspend fun remove(d: WordDetail) { d.card?.let { study.remove(it.key) } }
 
     fun showPage(page: Int) {
         tracker.show(page)
-        viewModelScope.launch { preferences.setLastPage(page) }
+        saving { preferences.setLastPage(page) }
     }
 
     fun touch() = tracker.touch()
@@ -110,12 +116,12 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun setMode(mode: ReaderMode) { viewModelScope.launch { preferences.setReaderMode(mode) } }
-    fun setTranslation(translation: Translation) { viewModelScope.launch { preferences.setTranslation(translation) } }
+    fun setMode(mode: ReaderMode) { saving { preferences.setReaderMode(mode) } }
+    fun setTranslation(translation: Translation) { saving { preferences.setTranslation(translation) } }
     fun resize(by: Int) {
-        viewModelScope.launch { settings.value?.let { preferences.setArabicSize(it.arabicSize + by) } }
+        saving { settings.value?.let { preferences.setArabicSize(it.arabicSize + by) } }
     }
     fun toggleBookmark(page: Int) {
-        viewModelScope.launch { reading.setBookmark(page, page !in bookmarked.value) }
+        saving { reading.setBookmark(page, page !in bookmarked.value) }
     }
 }

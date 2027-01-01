@@ -16,10 +16,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoStories
-import androidx.compose.material.icons.rounded.FormatQuote
+import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -41,24 +40,27 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlinx.coroutines.launch
 import store.jaranation.quranwordmemorizer.data.preferences.QuizSettings
+import store.jaranation.quranwordmemorizer.data.quran.QuranDatabase
 import store.jaranation.quranwordmemorizer.notifications.QuizNotificationManager
 import store.jaranation.quranwordmemorizer.notifications.ReminderSwitch
 import store.jaranation.quranwordmemorizer.reading.GoalType
 import store.jaranation.quranwordmemorizer.ui.components.Accent
 import store.jaranation.quranwordmemorizer.ui.components.AppCard
-import store.jaranation.quranwordmemorizer.ui.components.ArabicText
 import store.jaranation.quranwordmemorizer.ui.components.CardHeader
 import store.jaranation.quranwordmemorizer.ui.components.HeroCard
 import store.jaranation.quranwordmemorizer.ui.components.PrimaryButton
@@ -74,19 +76,16 @@ import store.jaranation.quranwordmemorizer.ui.theme.OnHeroSoft
 import store.jaranation.quranwordmemorizer.ui.viewmodels.Overview
 import store.jaranation.quranwordmemorizer.ui.viewmodels.OverviewViewModel
 import store.jaranation.quranwordmemorizer.ui.viewmodels.SettingsViewModel
-import java.time.LocalDate
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 @Composable
 fun TodayScreen(
     modifier: Modifier,
     viewModel: OverviewViewModel,
     onRead: (Int) -> Unit,
-    onRecall: () -> Unit,
+    onRecall: (Boolean) -> Unit,
     onGoal: () -> Unit,
-    onVerses: () -> Unit,
-    onSettings: () -> Unit
+    onSettings: () -> Unit,
+    open: (String) -> Unit
 ) {
     val overview by viewModel.overview.collectAsStateWithLifecycle()
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refresh() }
@@ -94,15 +93,15 @@ fun TodayScreen(
     Box(modifier) {
         TabPage("Today", date, trailing = { RoundButton(Icons.Rounded.Settings, "Settings", onClick = onSettings) }) {
             val o = overview
-            if (o != null) TodayCards(o, viewModel, onRead, onRecall, onGoal, onVerses, onSettings)
+            if (o != null) TodayCards(o, viewModel, onRead, onRecall, onGoal, onSettings, open)
         }
     }
 }
 
 @Composable
 private fun TodayCards(
-    o: Overview, viewModel: OverviewViewModel, onRead: (Int) -> Unit, onRecall: () -> Unit, onGoal: () -> Unit,
-    onVerses: () -> Unit, onSettings: () -> Unit
+    o: Overview, viewModel: OverviewViewModel, onRead: (Int) -> Unit, onRecall: (Boolean) -> Unit, onGoal: () -> Unit,
+    onSettings: () -> Unit, open: (String) -> Unit
 ) {
     ReminderPermissionCard()
     ReadingCard(o, onRead, onGoal)
@@ -112,9 +111,19 @@ private fun TodayCards(
             "You've kept up ${o.settings.goalMinutes} minutes a day this week.")
         SoftButton("Move up to $next minutes", Modifier.fillMaxWidth()) { viewModel.setMinutes(next) }
     }
+    val s = o.settings
+    val chapter = "${s.chapterSurah}/${s.chapterFrom}/${s.chapterTo}"
+    ChapterCard(o, { open("passage/$chapter") }, { open("lesson/$chapter") }, { open(o.sortRoute) }, { open("chapter") })
+    if (!s.coreCheckDone && o.coreKnown < QuranDatabase.CORE_WORDS) AppCard {
+        CardHeader(Icons.Rounded.Checklist, Accent.CORAL, "Quick check", "Clear the core words you already know. It takes a few minutes.")
+        SoftButton(if (s.coreChecked > 0) "Carry on" else "Start the check", Modifier.fillMaxWidth(), Icons.Rounded.PlayArrow) { open("check") }
+    }
     WordsCard(o, onRecall)
-    VerseCard(o, onVerses)
-    RemindersCard(onSettings)
+    MySurahsCard(
+        o.passages, onRead, onOpen = { open("passage/${it.surah}/${it.from}/${it.to}") },
+        onStudy = { open("lesson/${it.surah}/${it.from}/${it.to}") }, onEdit = { open("mysurah/$it") }
+    )
+    RemindersCard(o.passages.count { reminderLabel(it.passage) != null }, onSettings)
 }
 
 @Composable
@@ -156,40 +165,30 @@ private fun ReadingCard(o: Overview, onRead: (Int) -> Unit, onGoal: () -> Unit) 
 }
 
 @Composable
-internal fun WordsCard(o: Overview, onRecall: () -> Unit) {
+internal fun WordsCard(o: Overview, onRecall: (Boolean) -> Unit) {
     val count = o.dueWords + o.newWords
+    val familiar = o.learning + o.known
     AppCard {
         CardHeader(
             Icons.Rounded.Style, Accent.GREEN, "Words",
-            if (count == 0) "All done for today" else listOfNotNull(
+            if (count == 0) "All done for today" + if (familiar > 0) ". Keep going if you like." else "" else listOfNotNull(
                 o.dueWords.takeIf { it > 0 }?.let { "$it to review" }, o.newWords.takeIf { it > 0 }?.let { "$it new" }
             ).joinToString(" and ")
         )
-        if (count > 0) PrimaryButton("Start practice", icon = Icons.Rounded.PlayArrow, onClick = onRecall)
-    }
-}
-
-@Composable
-internal fun VerseCard(o: Overview, onVerses: () -> Unit) {
-    AppCard {
-        CardHeader(Icons.Rounded.FormatQuote, Accent.GOLD, "Verse practice", o.verseTitle)
-        Box(
-            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background, RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 4.dp),
-            contentAlignment = Alignment.Center
-        ) { ArabicText(o.verseText, size = 29.sp, maxLines = 2) }
-        SoftButton("Go word by word", Modifier.fillMaxWidth(), Icons.Rounded.PlayArrow, onClick = onVerses)
+        if (count > 0) PrimaryButton("Practise words", icon = Icons.Rounded.PlayArrow, onClick = { onRecall(false) })
+        else if (familiar > 0) SoftButton("Practise my ${plural(familiar, "word")}", Modifier.fillMaxWidth(), Icons.Rounded.PlayArrow) { onRecall(true) }
     }
 }
 
 /** The same on and off switch as in the notification panel. */
 @Composable
-private fun RemindersCard(onSettings: () -> Unit, viewModel: SettingsViewModel = viewModel()) {
+private fun RemindersCard(surahs: Int, onSettings: () -> Unit, viewModel: SettingsViewModel = viewModel()) {
     val settings by viewModel.settings.collectAsStateWithLifecycle(null)
     val s = settings
-    if (s != null && s.anyReminders) AppCard {
+    if (s != null && (s.anyReminders || surahs > 0)) AppCard {
         CardHeader(
             if (s.paused) Icons.Rounded.NotificationsPaused else Icons.Rounded.NotificationsActive, Accent.CORAL,
-            "Reminders", if (s.paused) "Paused. Nothing will pop up." else reminderSummary(s)
+            "Reminders", if (s.paused) "Paused. Nothing will pop up." else reminderSummary(s, surahs)
         ) {
             Switch(!s.paused, { viewModel.setPaused(!it) }, Modifier.semantics { contentDescription = "Reminders on" })
         }
@@ -201,9 +200,10 @@ private fun RemindersCard(onSettings: () -> Unit, viewModel: SettingsViewModel =
 internal fun minutesLabel(minutes: Int) =
     if (minutes < 60) "$minutes min" else if (minutes == 60) "1 hour" else "${minutes / 60} hours"
 
-private fun reminderSummary(s: QuizSettings) = listOfNotNull(
+private fun reminderSummary(s: QuizSettings, surahs: Int) = listOfNotNull(
     "Words every ${minutesLabel(s.notificationFrequency)}".takeIf { s.isNotificationEnabled },
-    "verses every ${minutesLabel(s.verseFrequency)}".takeIf { s.versesEnabled }
+    "verses every ${minutesLabel(s.verseFrequency)}".takeIf { s.versesEnabled },
+    "${plural(surahs, "surah")} to read".takeIf { surahs > 0 }
 ).joinToString(", ").replaceFirstChar { it.uppercase() }
 
 /** Android 13+ blocks notifications until the user agrees, so ask with a reason. */

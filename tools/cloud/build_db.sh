@@ -16,4 +16,4 @@ get itani.zip https://d.clearquran.com/text/clearquran-txt-allah-edition.zip
 python3 -c "import zipfile; open(\"itani.txt\",\"wb\").write(zipfile.ZipFile(\"itani.zip\").read(\"clearquran-allah-edition.txt\"))"
 "$W/py/bin/python" "$R/tools/build_quran_db.py" --text text/package/data/hafs.json --gloss gloss/package/data.json \
   --morphology morphology-ar.parquet --names en-pickthall.parquet --rowwad rowwad.csv --itani itani.txt \
-  --core "$R/tools/core_words.tsv" --out "$OUT"
+  --core "$R/tools/core_words.tsv" --more "$R/tools/more_words.tsv" --out "$OUT"

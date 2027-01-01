@@ -8,10 +8,12 @@ Inputs (pass their paths; see docs/DATA_SOURCES.md for where each comes from):
                                 from Hugging Face quranlab/quran
   --rowwad      english_rwwad csv from quranenc.com, --itani clearquran-allah-edition.txt from clearquran.com
   --core        tools/core_words.tsv, the meanings written for this app
+  --more        tools/more_words.tsv, more of them, for words outside the core list
 Requires pyarrow. Any verse that does not line up word for word stops the build.
 """
 import argparse, bisect, collections, csv, io, json, os, re, sqlite3, unicodedata
 import pyarrow.parquet as pq
+import word_parts
 
 # Verses where the printed text and the meanings split words differently.
 # Each list maps a printed word to the source word position(s) it corresponds to.
@@ -56,7 +58,7 @@ def search_key(text):
 
 def main():
     ap = argparse.ArgumentParser()
-    for a in ("text", "gloss", "morphology", "names", "rowwad", "itani", "core", "out"):
+    for a in ("text", "gloss", "morphology", "names", "rowwad", "itani", "core", "more", "out"):
         ap.add_argument("--" + a, required=True)
     a = ap.parse_args()
 
@@ -93,13 +95,17 @@ def main():
         `start_page` INTEGER NOT NULL, `has_basmalah` INTEGER NOT NULL, PRIMARY KEY(`id`));
       CREATE TABLE `ayah` (`id` INTEGER NOT NULL, `surah` INTEGER NOT NULL, `number` INTEGER NOT NULL,
         `page` INTEGER NOT NULL, `juz` INTEGER NOT NULL, `rowwad` TEXT NOT NULL,
-        `rowwad_notes` TEXT NOT NULL, `itani` TEXT NOT NULL, PRIMARY KEY(`id`));
+        `rowwad_notes` TEXT NOT NULL, `itani` TEXT NOT NULL,
+        `word_count` INTEGER NOT NULL, PRIMARY KEY(`id`));
       CREATE TABLE `lemma` (`id` INTEGER NOT NULL, `text` TEXT NOT NULL, `root` TEXT NOT NULL,
         `meaning` TEXT NOT NULL, `frequency` INTEGER NOT NULL, PRIMARY KEY(`id`));
       CREATE TABLE `word` (`id` INTEGER NOT NULL, `surah` INTEGER NOT NULL, `ayah` INTEGER NOT NULL,
         `position` INTEGER NOT NULL, `text` TEXT NOT NULL, `before_mark` TEXT NOT NULL, `after_mark` TEXT NOT NULL,
         `meaning` TEXT NOT NULL, `transliteration` TEXT NOT NULL, `lemma_id` INTEGER NOT NULL,
-        `page` INTEGER NOT NULL, `line` INTEGER NOT NULL, `source_position` INTEGER NOT NULL, PRIMARY KEY(`id`));
+        `page` INTEGER NOT NULL, `line` INTEGER NOT NULL, `source_position` INTEGER NOT NULL,
+        `form_id` INTEGER NOT NULL, `plain` INTEGER NOT NULL, `parts` TEXT NOT NULL, PRIMARY KEY(`id`));
+      CREATE TABLE `joined` (`id` INTEGER NOT NULL, `letters_key` TEXT NOT NULL, `place` TEXT NOT NULL, `arabic` TEXT NOT NULL,
+        `meaning` TEXT NOT NULL, `note` TEXT NOT NULL, `examples` TEXT NOT NULL, PRIMARY KEY(`id`));
       CREATE TABLE `search_form` (`search_key` TEXT NOT NULL, `lemma_id` INTEGER NOT NULL, `word_id` INTEGER NOT NULL,
         `count` INTEGER NOT NULL, PRIMARY KEY(`search_key`, `lemma_id`));
     """)
@@ -118,7 +124,7 @@ def main():
         for name, src in (("gloss", gloss), ("morphology", morph)):
             if set(src[key]) != used or len(mapping) != e - b:
                 raise SystemExit(f"{name} does not line up at {key}: {len(src[key])} vs {e - b}")
-        ayahs.append((gid, s, num, unit("page_starts", b), unit("juz_starts", b), *rowwad[key], itani[key]))
+        ayahs.append((gid, s, num, unit("page_starts", b), unit("juz_starts", b), *rowwad[key], itani[key], e - b))
         for i, src in enumerate(mapping):
             pos = b + i
             g = " ".join(gloss[key][p][0] for p in src)
@@ -127,9 +133,11 @@ def main():
             segs = [x for p in src for x in morph[key][p] if x["seg_type"] == "STEM"]
             stem = next((x for x in segs if x["root"] and x["lemma"]), None) or next((x for x in segs if x["lemma"]), None)
             lk = (stem["lemma"], stem["root"] or "") if stem else ("", h["rasm_imlai"][pos] or plain(words[pos]))
-            lemma_key_rows.append((lk, words[pos], g))
+            parts = word_parts.split(words[pos], [x for p in src for x in morph[key][p]], g)
+            inside = next((p for p in parts if not p[0]), None)
+            lemma_key_rows.append((lk, words[pos], inside[3] or g if inside else g))
             rows.append([s * 1000000 + num * 1000 + i + 1, s, num, i + 1, words[pos], before[pos], after[pos],
-                         g, t, lk, unit("page_starts", pos), unit("line_starts", pos), src[0]])
+                         g, t, lk, unit("page_starts", pos), unit("line_starts", pos), src[0], parts])
 
     groups = collections.defaultdict(list)
     for lk, form, g in lemma_key_rows: groups[lk].append((form, g))
@@ -144,7 +152,30 @@ def main():
         if db.execute("SELECT text FROM lemma WHERE id = ?", (rank,)).fetchone()[0] != corpus_text:
             raise SystemExit(f"core word {rank} is not {corpus_text}")
         db.execute("UPDATE lemma SET text = ?, meaning = ? WHERE id = ?", (shown or corpus_text, meaning, rank))
+    by_name = {(t, r): (i, m) for i, t, r, m in db.execute("SELECT id, text, root, meaning FROM lemma")}
+    for line in open(a.more, encoding="utf-8"):
+        if line.startswith("#"): continue
+        corpus_text, root, meaning = line.rstrip("\n").split("\t")
+        if (corpus_text, root) not in by_name: raise SystemExit(f"no base word {corpus_text} {root}")
+        db.execute("UPDATE lemma SET meaning = ? WHERE id = ?", (meaning, by_name[corpus_text, root][0]))
     for r in rows: r[9] = ids[r[9]]
+    # The same spelling of the same base word is one thing to learn, wherever it appears.
+    base = {i: (t, m) for i, t, m in db.execute("SELECT id, text, meaning FROM lemma")}
+    form_ids = {}
+    for r in rows:
+        parts = r.pop()
+        inside = next((p for p in parts if not p[0]), None)
+        plain_word = all(p[0] in ("", "al") for p in parts) and \
+            word_parts.shape(inside[2] if inside else r[4]) == word_parts.shape(base[r[9]][0])
+        for p in parts:
+            if p[3] is None: p[3] = base[r[9]][1]
+        r += [form_ids.setdefault((r[9], word_parts.spelling(r[4])), r[0]), int(plain_word),
+              "\n".join("\t".join(map(str, p)) for p in parts)]
+    split_rows = [(r[0], r[9], r[4], r[7], [p.split("\t") for p in r[15].split("\n")]) for r in rows if r[15]]
+    for i, (key, place, arabic, meaning, note, wanted) in enumerate(word_parts.LESSON, 1):
+        found = word_parts.examples(key, wanted, split_rows)
+        if len(found) < 3: raise SystemExit(f"too few examples of {key}: {found}")
+        db.execute("INSERT INTO joined VALUES (?,?,?,?,?,?,?)", (i, key, place, arabic, meaning, note, ",".join(map(str, found))))
     forms = collections.defaultdict(list)
     for r in rows: forms[(search_key(r[4]), r[9])].append(r[0])
     for lemma_id, text in db.execute("SELECT id, text FROM lemma").fetchall():
@@ -154,8 +185,8 @@ def main():
     for r in rows: first.setdefault(r[9], r[0])
     db.executemany("INSERT INTO search_form VALUES (?,?,?,?)",
                    [(k, l, v[0] or first[l], len(v)) for (k, l), v in forms.items() if k])
-    db.executemany("INSERT INTO word VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", rows)
-    db.executemany("INSERT INTO ayah VALUES (?,?,?,?,?,?,?,?)", ayahs)
+    db.executemany("INSERT INTO word VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", rows)
+    db.executemany("INSERT INTO ayah VALUES (?,?,?,?,?,?,?,?,?)", ayahs)
     for x in h["surahs"]:
         t = trans[(x["number"], 1)]
         db.execute("INSERT INTO surah VALUES (?,?,?,?,?,?,?,?)",
@@ -168,7 +199,8 @@ def main():
       CREATE INDEX `index_word_surah_ayah` ON `word` (`surah`, `ayah`);
       CREATE INDEX `index_word_page` ON `word` (`page`);
       CREATE INDEX `index_word_lemma_id` ON `word` (`lemma_id`);
-      PRAGMA user_version=3;
+      CREATE INDEX `index_lemma_root` ON `lemma` (`root`);
+      PRAGMA user_version=4;
     """)
     db.commit(); db.execute("VACUUM")
     q = lambda sql: db.execute(sql).fetchone()[0]

@@ -2,53 +2,42 @@
 
 An offline Android app for reading the Quran every day and understanding its words. New words stick by coming back often.
 
-## Version 1.3 (this version)
+**The goal of the whole app:** hear the Quran recited and understand the meaning as it is being recited.
 
-- **Read**: all 604 pages; Arabic, both, or English only. English by Rowwad (with footnotes) or Itani. Tap a word for
-  its meaning, base word and root, to save it, or to practise its verse. Bookmarks, text size, continue where you stopped.
-- **Reading goals**: minutes a day with gentle steps up, pages a day, or finish the Quran in a set number of days.
-- **Core 333**: the base words that make up 75% of the Quran, most frequent first. New words come from here or from the
-  chapter goal. There is no outside word list.
-- **Find a word**: type or paste Arabic (a word or a whole verse) or English. Text can also be sent from other apps by
-  selecting it and choosing "Find Quran word", or by sharing it.
-- **Practice**: recall without options, in both directions; missed words return until known, then come back after 1, 3,
-  7, 14, 30, 60, 120 and 240 days. A quick quiz of 10 in both directions.
-- **Verse practice**: 1 to 3 verses of the chapter goal, word by word with multiple choice, in the app or a notification.
+## Version 1.4 (this version)
+
+- **Every word is learned as it is written.** Core words appear plain, or with only "al-" added, in about half of their
+  58,103 places; elsewhere something is joined on or the word changes shape (about 13 spellings each). Knowing a base word
+  therefore counts for its plain form only. Each joined form has its own card and mark: New, Not sure or Know.
+- **Nothing is tested before it has been met**, in the app or in notifications. A new word is shown with its parts (وَوَجَدَكَ is
+  and + he found + you), its meaning, its verse, and other verses with the same root letters.
+- **Sort words**: mark each word of some verses. The app guesses first; a familiar base word in a new shape is "Not sure".
+- **Study**: meet the new words, recall them, then short phrases, then the whole verse. Missed steps return.
+- **Familiar words never run out.** Only brand-new words are limited (5 a day by default). Every word already met stays in practice,
+  quizzes and reminders, however many there are: words still being learned fill up to half of the questions, and the rest take
+  turns (`Rotation.kt`). After the day's words, "Practise my words" and "Keep practising" go on as long as wanted.
+- **Recall first.** Multiple choice has "I don't know", which counts as missed.
+- **Joined letters**: 24 in three groups, three at a time, with examples from the Quran.
+- **Quick check** of the core 333, eight on a page. It can be left and carried on.
+- **Today**: the next verses of the chapter in colour (green Know, gold Not sure, coral New); the surah opens from there and
+  any word can be changed. **My surahs** opens Al-Kahf, Al-Mulk, Al-Baqarah 285 to 286 or any passage to read or study.
+- **Surah reminders** with their own days and time. They use an inexact alarm that works while the phone sleeps, and follow the
+  pause switch.
+
+Kept from 1.3:
+
+- **Read**: all 604 pages; Arabic, both, or English only (Rowwad with footnotes, or Itani). Bookmarks, text size.
+- **Reading goals**: minutes a day with gentle steps up, pages a day, or the whole Quran in a set number of days.
+- **Core 333**: the base words that make up 75% of the Quran. New words come from here or from the chapter goal.
+- **Find a word**: type or paste Arabic or English, or send text from another app.
+- **Practice**: missed words return until known, then come back after 1, 3, 7, 14, 30, 60, 120 and 240 days. Quick quiz of 10.
+- **Verse practice**: 1 to 3 verses of the chapter, word by word, in the app or a notification.
 - **Reminders**: word questions every 5 minutes or more, which wait until answered (up to 12), and verses on their own
   timer. A notification that stays in the panel pauses everything and turns it back on.
 - **Progress**: share of the Quran's words you know, reading week, streak, pages read, hardest words.
 
-## Version 1.4 (agreed on 1 January 2027, not started)
-
-**The problem it solves.** Knowing the core words alone doesn't make recitation understandable. Core words appear in their
-plain form, or with only "al-" added, in about half of their 58,103 places. Otherwise something is joined on or the word
-changes shape: about 13 spellings each on average (وَجَدَ has 32, قالَ has 58). In Ad-Duha 25 of 40 words are core and 14 base
-words are not. Guessing in multiple choice teaches nothing: every word must be introduced before it is tested.
-
-**The goal of the whole app:** hear the Quran recited and understand the meaning as it is being recited.
-
-1. **Sort a passage.** Open the surah (choose the verses first in a long one) and mark each word Know, Not sure or New.
-   New words come often, known ones rarely. Whole-verse practice still includes all of them.
-2. **Meet each new word before any test.** Show its parts, its meaning, its verse, and other verses with the same root.
-   Example: وَوَجَدَكَ is وَ (and) + وَجَدَ (he found) + كَ (you).
-3. **Recall first.** No options at first. Multiple choice, in the app and in notifications, gets "I don't know", which counts
-   as missed. Unmet words must not be tested, in notifications either.
-4. **Join.** Short phrases, then the whole verse, mixing known and new words.
-5. **Joined letters lesson.** "and", "so", "by", "for", "you", "him", "them" and so on, with real examples from the Quran.
-6. **Quick check of the core 333.** Clear the words already known in a few minutes, so practice goes to the rest.
-7. **My surahs on Today.** Al-Kahf, Al-Mulk and the last verses of Al-Baqarah (285 to 286; the user said "2 or 3") to begin
-   with, and any other passage. Each opens with one tap to read or study. Listening is added in 1.5.
-8. **Reading reminders.** Al-Kahf on Friday, Al-Mulk at night, and any passage with its own days and time. They follow the
-   pause switch.
-9. **The chapter card on Today opens the surah**, with words coloured by how well they are known, where they can be changed.
-
-Notes for building it:
-- The word parts are in the morphology file the build script already downloads, one row per part (`word_index`, `segment_index`,
-  `form`, `seg_type`, `features`). `quran.db` doesn't hold them yet. Some base-word meanings outside the core 333 are taken from
-  one verse and read badly alone ("they are given", "and the orphans"); improve those shown in the lesson.
-- A root links words by letters, not always by meaning: نَهَار (daytime) and تَنْهَرْ (repel) share ن ه ر. Show real verses and don't
-  claim the meanings are related.
-- Keep the 1.3 design: large Arabic, clear buttons, green theme, light and dark.
+A root links words by letters, not always by meaning: نَهَار (daytime) and تَنْهَرْ (repel) share ن ه ر. Never claim that the meanings are
+related.
 
 ## Version 1.5: listening
 

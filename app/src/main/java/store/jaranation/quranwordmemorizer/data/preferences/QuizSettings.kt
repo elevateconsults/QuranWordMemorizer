@@ -25,7 +25,9 @@ data class QuizSettings(
     /** How many questions were waiting when reminders were paused. */
     val hiddenQuestions: Int = 0,
     /** When word reminders last ran, in epoch milliseconds. */
-    val lastReminderAt: Long = 0
+    val lastReminderAt: Long = 0,
+    /** Surah reminders due after this have not been shown yet, in epoch milliseconds. */
+    val lastReadingCheck: Long = 0
 ) {
     val anyReminders get() = isNotificationEnabled || versesEnabled
 }

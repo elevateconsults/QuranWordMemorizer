@@ -11,12 +11,16 @@ import android.net.Uri
 import android.os.Build
 import android.view.View
 import android.widget.RemoteViews
+import androidx.compose.foundation.layout.size
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.flow.map
 import store.jaranation.quranwordmemorizer.MainActivity
 import store.jaranation.quranwordmemorizer.R
+import store.jaranation.quranwordmemorizer.data.local.Passage
 import store.jaranation.quranwordmemorizer.data.preferences.QuizSettings
+import store.jaranation.quranwordmemorizer.data.quran.Surah
 import store.jaranation.quranwordmemorizer.learn.VerseLesson
 import store.jaranation.quranwordmemorizer.quiz.QuizQuestion
 
@@ -43,6 +47,11 @@ class QuizNotificationManager(private val context: Context) {
                     setShowBadge(false)
                 }
             )
+            manager.createNotificationChannel(
+                NotificationChannel(READING_CHANNEL, "Surah reminders", NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = "Reminders to read your surahs"
+                }
+            )
             manager.deleteNotificationChannel("quiz_channel") // replaced: it overrode Do Not Disturb
         }
     }
@@ -62,7 +71,7 @@ class QuizNotificationManager(private val context: Context) {
 
     private fun showQuiz(question: QuizQuestion, silent: Boolean) {
         val card = question.card
-        val prompt = if (question.arabicToEnglish) "What does this mean?" else "Which is the Arabic word?"
+        val prompt = if (question.introduces) "New word" else if (question.arabicToEnglish) "What does this mean?" else "Which is the Arabic word?"
         val title = if (question.arabicToEnglish) card.arabic else card.meaning
 
         val small = RemoteViews(context.packageName, R.layout.notification_small)
@@ -77,18 +86,33 @@ class QuizNotificationManager(private val context: Context) {
                 views.setViewVisibility(R.id.question_arabic, View.GONE)
             }
         }
-        small.setTextViewText(R.id.prompt, prompt)
+        small.setTextViewText(R.id.prompt, if (question.introduces) "New: ${card.meaning}" else prompt)
 
-        big.setViewVisibility(if (question.arabicToEnglish) R.id.arabic_options else R.id.english_options, View.GONE)
+        if (question.introduces) {
+            fun met(knew: Boolean) = broadcast(
+                Intent(context, QuizBroadcastReceiver::class.java).setAction(ACTION_MET)
+                    .setData(Uri.fromParts("met", card.key, "$knew")).putExtra(EXTRA_KEY, card.key).putExtra(EXTRA_KNEW, knew)
+                    .putExtra(EXTRA_WORD, card.wordId ?: 0)
+            )
+            big.showMeaning(card.meaning)
+            big.setViewVisibility(R.id.arabic_options, View.GONE)
+            big.setTextViewText(R.id.meet_known, "I know this")
+            big.setOnClickPendingIntent(R.id.meet_known, met(true))
+            big.setOnClickPendingIntent(R.id.meet_ok, met(false))
+        } else big.setViewVisibility(if (question.arabicToEnglish) R.id.arabic_options else R.id.english_options, View.GONE)
+        fun answer(choice: String, correct: Boolean) = Intent(context, QuizBroadcastReceiver::class.java)
+            .setAction(ACTION_ANSWER)
+            .setData(Uri.fromParts("answer", card.key, choice))
+            .putExtra(EXTRA_KEY, card.key)
+            .putExtra(EXTRA_CORRECT, correct)
+            .putExtra(EXTRA_UNSURE, choice == UNSURE)
+            .putExtra(EXTRA_RESULT, "${card.arabic} = ${card.meaning}")
+        for (view in listOf(R.id.option_unsure, R.id.arabic_option_unsure)) {
+            big.setTextViewText(view, DONT_KNOW)
+            big.setOnClickPendingIntent(view, broadcast(answer(UNSURE, false)))
+        }
         question.options.forEachIndexed { i, option ->
-            val correct = option == question.correctAnswer
-            val intent = Intent(context, QuizBroadcastReceiver::class.java)
-                .setAction(ACTION_ANSWER)
-                .setData(Uri.fromParts("answer", card.key, "$i"))
-                .putExtra(EXTRA_KEY, card.key)
-                .putExtra(EXTRA_CORRECT, correct)
-                .putExtra(EXTRA_INTRODUCES, question.introduces)
-                .putExtra(EXTRA_RESULT, "${card.arabic} = ${card.meaning}")
+            val intent = answer("$i", option == question.correctAnswer)
             val view = if (question.arabicToEnglish) ENGLISH_OPTIONS[i] else ARABIC_OPTIONS[i]
             if (question.arabicToEnglish) {
                 big.setTextViewText(view, option)
@@ -101,8 +125,15 @@ class QuizNotificationManager(private val context: Context) {
         post(card.key, QUIZ_ID, base(CHANNEL, title, prompt).quiz(small, big).setSubText(prompt).setGroup("words").setSilent(silent))
     }
 
-    /** One word of a verse lesson. Answering moves straight on to the next word. */
-    fun showVerse(lesson: VerseLesson, index: Int, correct: Int, previous: String? = null) {
+    private fun RemoteViews.showMeaning(meaning: String) {
+        setViewVisibility(R.id.english_options, View.GONE)
+        setViewVisibility(R.id.meet, View.VISIBLE)
+        setTextViewText(R.id.meet_meaning, meaning)
+        setTextViewText(R.id.meet_ok, "Got it")
+    }
+
+    /** One word of a verse lesson: a question, or the meaning of a word not met yet. Answering moves straight on to the next word. */
+    fun showVerse(lesson: VerseLesson, index: Int, correct: Int, asked: Int, previous: String? = null) {
         if (!canNotify(context)) return
         val step = lesson.steps[index]
         val (others, current) = arabic.verse(lesson.steps.map { it.word.text }, index, 30f, 300)
@@ -116,16 +147,25 @@ class QuizNotificationManager(private val context: Context) {
         big.setImageViewBitmap(R.id.verse_others, others)
         big.setImageViewBitmap(R.id.verse_current, current)
         big.setContentDescription(R.id.verse_current, step.word.text)
-        step.options.forEachIndexed { i, option ->
-            big.setTextViewText(ENGLISH_OPTIONS[i], option)
-            big.setOnClickPendingIntent(ENGLISH_OPTIONS[i], broadcast(
-                Intent(context, QuizBroadcastReceiver::class.java)
-                    .setAction(ACTION_VERSE_ANSWER)
-                    .setData(Uri.fromParts("verse", "${step.word.id}", "$i"))
-                    .putExtra(EXTRA_SURAH, lesson.surah.id).putExtra(EXTRA_FROM, lesson.from).putExtra(EXTRA_TO, lesson.to)
-                    .putExtra(EXTRA_INDEX, index).putExtra(EXTRA_SCORE, correct)
-                    .putExtra(EXTRA_CORRECT, option == step.answer)
-            ))
+        fun answer(choice: String, right: Boolean) = broadcast(
+            Intent(context, QuizBroadcastReceiver::class.java)
+                .setAction(ACTION_VERSE_ANSWER)
+                .setData(Uri.fromParts("verse", "${step.word.id}", choice))
+                .putExtra(EXTRA_SURAH, lesson.surah.id).putExtra(EXTRA_FROM, lesson.from).putExtra(EXTRA_TO, lesson.to)
+                .putExtra(EXTRA_INDEX, index).putExtra(EXTRA_SCORE, correct).putExtra(EXTRA_ASKED, asked)
+                .putExtra(EXTRA_CORRECT, right).putExtra(EXTRA_MET, choice == MET).putExtra(EXTRA_UNSURE, choice == UNSURE)
+        )
+        if (step.met) {
+            step.options.forEachIndexed { i, option ->
+                big.setTextViewText(ENGLISH_OPTIONS[i], option)
+                big.setOnClickPendingIntent(ENGLISH_OPTIONS[i], answer("$i", option == step.answer))
+            }
+            big.setTextViewText(R.id.option_unsure, DONT_KNOW)
+            big.setOnClickPendingIntent(R.id.option_unsure, answer(UNSURE, false))
+        } else {
+            big.showMeaning(step.answer)
+            big.setViewVisibility(R.id.meet_known, View.GONE)
+            big.setOnClickPendingIntent(R.id.meet_ok, answer(MET, false))
         }
         // After an answer the line at the top says what the last word meant.
         val builder = base(VERSE_CHANNEL, step.word.text, lesson.title).quiz(small, big)
@@ -139,9 +179,28 @@ class QuizNotificationManager(private val context: Context) {
     fun verseInProgress(): Boolean =
         system.activeNotifications.any { it.id == VERSE_ID && it.notification.extras.getInt(EXTRA_INDEX) > 0 }
 
+    /** Time to read a passage. Tapping it opens the page. */
+    fun showReading(passage: Passage, surah: Surah, page: Int, dueAt: Long) {
+        val verses = if (passage.from == 1 && passage.to == surah.ayahCount) "All ${surah.ayahCount} verses"
+            else "Verses ${passage.from} to ${passage.to}"
+        fun open(code: Int, intent: Intent) = PendingIntent.getActivity(
+            context, code, intent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val read = Intent(context, MainActivity::class.java).setData(Uri.fromParts("read", "${passage.id}", null))
+            .putExtra(MainActivity.EXTRA_PAGE, page)
+        post("${passage.id}", READING_ID, base(READING_CHANNEL, "Time to read ${surah.name}", "$verses. Tap to open.")
+            .setContentIntent(open(200, read)).setAutoCancel(true).setGroup("reading")
+            .setWhen(dueAt).setShowWhen(true))
+    }
+
+    /** Hides surah reminders and returns when each fell due. */
+    fun clearReading(): List<Long> = system.activeNotifications.filter { it.id == READING_ID }
+        .onEach { manager.cancel(it.tag, READING_ID) }.map { it.notification.`when` }
+
     /** The line that stays in the notification panel with one button: pause, or turn back on. */
-    fun showSwitch(settings: QuizSettings) {
-        if (!settings.anyReminders) {
+    fun showSwitch(settings: QuizSettings, readingOn: Boolean) {
+        if (!settings.anyReminders && !readingOn) {
             manager.cancel(SWITCH_ID)
             return
         }
@@ -150,7 +209,7 @@ class QuizNotificationManager(private val context: Context) {
         val detail = if (settings.paused) "Nothing will pop up" else listOfNotNull(
             "Words every ${settings.notificationFrequency} min".takeIf { settings.isNotificationEnabled },
             "verses every ${settings.verseFrequency} min".takeIf { settings.versesEnabled }
-        ).joinToString(", ").replaceFirstChar { it.uppercase() }
+        ).joinToString(", ").ifEmpty { "Your surahs, at their own times" }.replaceFirstChar { it.uppercase() }
         val views = RemoteViews(context.packageName, R.layout.notification_switch)
         views.setTextViewText(R.id.switch_title, title)
         views.setTextViewText(R.id.switch_detail, detail)
@@ -209,9 +268,11 @@ class QuizNotificationManager(private val context: Context) {
         const val CHANNEL = "word_reminders"
         const val VERSE_CHANNEL = "verse_practice"
         const val SWITCH_CHANNEL = "reminder_switch"
+        const val READING_CHANNEL = "reading_reminders"
         const val QUIZ_ID = 1001
         const val VERSE_ID = 1002
         const val SWITCH_ID = 1003
+        const val READING_ID = 1004
         const val MAX_WAITING = 12
 
         private const val PREFIX = "store.jaranation.quranwordmemorizer."
@@ -222,7 +283,16 @@ class QuizNotificationManager(private val context: Context) {
         const val ACTION_SWITCH_REMOVED = PREFIX + "SWITCH_REMOVED"
         const val EXTRA_KEY = "card_key"
         const val EXTRA_CORRECT = "correct"
-        const val EXTRA_INTRODUCES = "introduces"
+        const val ACTION_MET = PREFIX + "MET"
+        const val ACTION_READING_DUE = PREFIX + "READING_DUE"
+        const val EXTRA_KNEW = "knew"
+        const val EXTRA_WORD = "word"
+        const val EXTRA_MET = "met"
+        const val EXTRA_UNSURE = "unsure"
+        const val EXTRA_ASKED = "asked"
+        const val DONT_KNOW = "I don\u2019t know"
+        private const val UNSURE = "unsure"
+        private const val MET = "met"
         const val EXTRA_RESULT = "result"
         const val EXTRA_SURAH = "surah"
         const val EXTRA_FROM = "from"

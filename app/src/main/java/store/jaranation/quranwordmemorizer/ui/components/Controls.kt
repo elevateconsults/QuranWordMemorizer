@@ -58,6 +58,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -122,7 +123,7 @@ private fun ButtonFace(
     Row(
         modifier.pressable(ButtonShape, enabled, onClick = onClick)
             .background(if (enabled) color else MaterialTheme.colorScheme.surfaceVariant)
-            .defaultMinSize(minHeight = height).padding(horizontal = 20.dp, vertical = 10.dp),
+            .defaultMinSize(minHeight = height).padding(horizontal = 14.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically
     ) {

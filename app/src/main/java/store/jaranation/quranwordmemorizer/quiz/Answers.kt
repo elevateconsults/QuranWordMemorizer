@@ -1,5 +1,7 @@
 package store.jaranation.quranwordmemorizer.quiz
 
+import androidx.compose.foundation.layout.size
+
 /** Decides whether two meanings are too alike to be offered side by side. */
 object Answers {
     private val SMALL_WORDS = setOf(

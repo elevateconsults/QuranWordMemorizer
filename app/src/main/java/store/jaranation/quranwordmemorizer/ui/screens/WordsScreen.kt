@@ -5,9 +5,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -15,8 +17,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bolt
@@ -26,9 +29,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FormatQuote
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.Style
-import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -52,12 +53,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import store.jaranation.quranwordmemorizer.data.preferences.QuizSource
 import store.jaranation.quranwordmemorizer.data.quran.QuranDatabase
+import store.jaranation.quranwordmemorizer.learn.Mark
 import store.jaranation.quranwordmemorizer.ui.components.ArabicText
 import store.jaranation.quranwordmemorizer.ui.components.Hairline
+import store.jaranation.quranwordmemorizer.ui.components.JoinedWord
+import store.jaranation.quranwordmemorizer.ui.components.MarkButtons
+import store.jaranation.quranwordmemorizer.ui.components.MarkLabel
 import store.jaranation.quranwordmemorizer.ui.components.Message
-import store.jaranation.quranwordmemorizer.ui.components.PrimaryButton
+import store.jaranation.quranwordmemorizer.ui.components.PartsRow
 import store.jaranation.quranwordmemorizer.ui.components.RoundButton
 import store.jaranation.quranwordmemorizer.ui.components.SearchField
 import store.jaranation.quranwordmemorizer.ui.components.Segmented
@@ -67,7 +74,6 @@ import store.jaranation.quranwordmemorizer.ui.components.plural
 import store.jaranation.quranwordmemorizer.ui.viewmodels.FoundGroup
 import store.jaranation.quranwordmemorizer.ui.viewmodels.WordDetail
 import store.jaranation.quranwordmemorizer.ui.viewmodels.WordRow
-import store.jaranation.quranwordmemorizer.ui.viewmodels.WordStatus
 import store.jaranation.quranwordmemorizer.ui.viewmodels.WordsViewModel
 
 /**
@@ -76,7 +82,7 @@ import store.jaranation.quranwordmemorizer.ui.viewmodels.WordsViewModel
  */
 @Composable
 fun WordsScreen(
-    pasted: String?, typing: Boolean, onBack: () -> Unit, onQuiz: () -> Unit, onVerse: (Int, Int) -> Unit,
+    pasted: String?, typing: Boolean, onBack: () -> Unit, onQuiz: (QuizSource) -> Unit, onVerse: (Int, Int) -> Unit,
     viewModel: WordsViewModel = viewModel()
 ) {
     val query by viewModel.query.collectAsStateWithLifecycle()
@@ -127,11 +133,19 @@ fun WordsScreen(
                                 Text("Most frequent first. ${l.coreStarted} met, ${l.coreKnown} known. Tap a word to see more, or + to learn it next.",
                                     Modifier.padding(horizontal = 6.dp), style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                SoftButton("Quiz me on all ${QuranDatabase.CORE_WORDS}", Modifier.fillMaxWidth(), Icons.Rounded.Bolt, onClick = onQuiz)
+                                SoftButton("Quiz me on the words I\u2019ve met", Modifier.fillMaxWidth(), Icons.Rounded.Bolt, onClick = { onQuiz(QuizSource.CORE) })
                             }
                         }
                         if (mine && l.mine.isEmpty()) item {
                             Message(Icons.Rounded.Style, "No words yet", "Words appear here once you practise them or add them while reading.")
+                        }
+                        if (mine && l.mine.any { it.status != null && it.status != Mark.NEW }) item {
+                            Column(Modifier.padding(bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("New words come a few a day. Every word you have met can come up in practice and reminders.",
+                                    Modifier.padding(horizontal = 6.dp), style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                SoftButton("Quiz me on my words", Modifier.fillMaxWidth(), Icons.Rounded.Bolt) { onQuiz(QuizSource.PRACTICE) }
+                            }
                         }
                         rows(if (mine) l.mine else l.core, open, viewModel)
                     }
@@ -140,18 +154,7 @@ fun WordsScreen(
         }
     }
 
-    detail?.let { d ->
-        ModalBottomSheet(onDismissRequest = { detail = null }, containerColor = MaterialTheme.colorScheme.surface) {
-            val close = { detail = null }
-            WordSheet(
-                d, asBaseWord = true,
-                onLearn = { viewModel.add(WordRow("", d.lemma.id, "", "", WordStatus.NONE, d.word.id)); close() },
-                onKnown = { viewModel.markKnown(d); close() },
-                onRemove = { d.card?.let { viewModel.remove(it.key) }; close() },
-                onVerse = { close(); onVerse(d.word.surah, d.word.ayah) }
-            )
-        }
-    }
+    WordDetailSheet(detail, { detail = null }, { d, mark -> viewModel.mark(d, mark) }, { d -> d.card?.let { viewModel.remove(it.key) } }, onVerse)
 }
 
 private const val MAX_PASTE = 2000
@@ -179,12 +182,12 @@ private fun WordLine(w: WordRow, onOpen: () -> Unit, onAdd: () -> Unit, onRemove
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(w.meaning, style = MaterialTheme.typography.titleMedium)
-            if (w.status != WordStatus.NONE) StatusLabel(w.status)
+            if (w.status != null) MarkLabel(w.status)
         }
         ArabicText(w.arabic, size = 34.sp)
         when {
             w.lemmaId == null -> RoundButton(Icons.Rounded.DeleteOutline, "Remove ${w.meaning}", color = MaterialTheme.colorScheme.surfaceVariant, onClick = onRemove)
-            w.status == WordStatus.NONE -> RoundButton(Icons.Rounded.Add, "Add ${w.meaning}", tint = MaterialTheme.colorScheme.primary,
+            w.status == null -> RoundButton(Icons.Rounded.Add, "Add ${w.meaning}", tint = MaterialTheme.colorScheme.primary,
                 color = MaterialTheme.colorScheme.primaryContainer, onClick = onAdd)
             else -> Spacer(Modifier.size(44.dp))
         }
@@ -192,23 +195,10 @@ private fun WordLine(w: WordRow, onOpen: () -> Unit, onAdd: () -> Unit, onRemove
 }
 
 @Composable
-internal fun StatusLabel(status: WordStatus) {
-    val color = when (status) {
-        WordStatus.KNOWN -> MaterialTheme.colorScheme.primary
-        WordStatus.LEARNING -> MaterialTheme.colorScheme.secondary
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Spacer(Modifier.size(8.dp).background(color, CircleShape))
-        Text(status.label, style = MaterialTheme.typography.labelMedium, color = color)
-    }
-}
-
-@Composable
 private fun Results(groups: List<FoundGroup>?, open: (WordRow) -> Unit, viewModel: WordsViewModel) {
     val all = groups.orEmpty().flatMap { it.rows }.distinctBy { it.key }
     val missing = groups.orEmpty().filter { it.rows.isEmpty() }.map { it.query }
-    val addable = all.filter { it.status == WordStatus.NONE }
+    val addable = all.filter { it.status == null }
     LazyColumn(contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)) {
         if (groups != null && all.isEmpty()) item {
             Message(Icons.Rounded.SearchOff, "Not found in the Quran",
@@ -228,46 +218,46 @@ private fun Results(groups: List<FoundGroup>?, open: (WordRow) -> Unit, viewMode
     }
 }
 
-/** Everything about one word. [asBaseWord] leads with the base word, otherwise with the word as it is in the verse. */
+/** Everything about one word. */
 @Composable
-internal fun WordSheet(
-    d: WordDetail, asBaseWord: Boolean, onLearn: () -> Unit, onKnown: () -> Unit, onRemove: () -> Unit, onVerse: () -> Unit
-) {
+internal fun WordSheet(d: WordDetail, onMark: (Mark) -> Unit, onRemove: () -> Unit, onVerse: () -> Unit) {
+    val asBaseWord = d.asBaseWord
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(bottom = 36.dp),
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp).padding(bottom = 36.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        ArabicText(if (asBaseWord) d.lemma.text else d.word.text, size = 64.sp)
+        if (asBaseWord) ArabicText(d.lemma.text, size = 60.sp) else JoinedWord(d.word, 60.sp)
         Text(if (asBaseWord) d.lemma.meaning else d.word.meaning, style = MaterialTheme.typography.headlineMedium,
             textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.primary)
         if (!asBaseWord) Text(d.word.transliteration, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (d.card != null) StatusLabel(d.status)
-        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (asBaseWord) Fact("In the verse", d.word.text, Modifier.weight(1f)) else Fact("Base word", d.lemma.text, Modifier.weight(1f))
-            if (d.lemma.root.isNotBlank()) Fact("Root", d.lemma.root, Modifier.weight(1f))
+        if (!asBaseWord && d.word.partList.isNotEmpty()) {
+            Spacer(Modifier.height(2.dp))
+            PartsRow(d.word)
         }
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max).padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (asBaseWord) Fact("In the verse", d.word.text, d.word.meaning, Modifier.weight(1f))
+            else Fact("Base word", d.lemma.text, d.lemma.meaning, Modifier.weight(1f))
+            if (d.lemma.root.isNotBlank()) Fact("Root letters", d.lemma.root, "", Modifier.weight(1f))
+        }
+        Text("How well do you know it?", style = MaterialTheme.typography.titleMedium)
+        MarkButtons(d.mark, onMark)
+        Spacer(Modifier.height(4.dp))
+        SoftButton("Practise this verse", Modifier.fillMaxWidth(), Icons.Rounded.FormatQuote, onClick = onVerse)
+        if (d.card != null) SoftButton("Remove from my practice", Modifier.fillMaxWidth(), Icons.Rounded.DeleteOutline,
+            color = MaterialTheme.colorScheme.surfaceVariant, ink = MaterialTheme.colorScheme.onSurface, onClick = onRemove)
         Text("${d.reference}. This base word appears ${plural(d.lemma.frequency, "time")} in the Quran.",
             style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(6.dp))
-        if (d.card == null) PrimaryButton("Add to my practice", icon = Icons.Rounded.Add, onClick = onLearn)
-        else PrimaryButton("In your practice", icon = Icons.Rounded.Check, enabled = false) {}
-        SoftButton("Practise this verse", Modifier.fillMaxWidth(), Icons.Rounded.FormatQuote, onClick = onVerse)
-        val plain = MaterialTheme.colorScheme.surfaceVariant
-        val ink = MaterialTheme.colorScheme.onSurface
-        if (d.status != WordStatus.KNOWN) {
-            SoftButton("I already know this word", Modifier.fillMaxWidth(), Icons.Rounded.Verified, color = plain, ink = ink, onClick = onKnown)
-        }
-        if (d.card != null) SoftButton("Remove from my practice", Modifier.fillMaxWidth(), Icons.Rounded.DeleteOutline, color = plain, ink = ink, onClick = onRemove)
     }
 }
 
 @Composable
-private fun Fact(label: String, arabic: String, modifier: Modifier) {
+private fun Fact(label: String, arabic: String, meaning: String, modifier: Modifier) {
     Column(
-        modifier.background(MaterialTheme.colorScheme.background, RoundedCornerShape(18.dp)).padding(top = 10.dp, bottom = 4.dp),
+        modifier.fillMaxHeight().background(MaterialTheme.colorScheme.background, RoundedCornerShape(18.dp)).padding(horizontal = 10.dp).padding(top = 10.dp, bottom = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         ArabicText(arabic, size = 28.sp)
+        if (meaning.isNotEmpty()) Text(meaning, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
     }
 }

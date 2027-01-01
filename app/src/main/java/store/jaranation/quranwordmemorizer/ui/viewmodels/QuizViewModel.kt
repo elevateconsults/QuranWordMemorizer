@@ -1,6 +1,7 @@
 package store.jaranation.quranwordmemorizer.ui.viewmodels
 
 import android.app.Application
+import androidx.compose.foundation.layout.size
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.delay
@@ -37,21 +38,22 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
         source = from
         _state.value = QuizState()
         viewModelScope.launch {
-            questions = QuizManager.create(getApplication()).questions(source, QUESTIONS)
+            questions = QuizManager.create(getApplication()).questions(source, QUESTIONS, introduce = false)
             _state.value = QuizState(questions.firstOrNull(), total = questions.size, loading = false)
         }
     }
 
-    fun answer(option: String) {
+    /** [option] is null for "I don't know". */
+    fun answer(option: String?) {
         val s = _state.value
         val q = s.question ?: return
         if (s.picked != null) return
         val right = option == q.correctAnswer
         _state.value = s.copy(
-            picked = option, correct = s.correct + if (right) 1 else 0, missed = if (right) s.missed else s.missed + q.card
+            picked = option ?: NO_IDEA, correct = s.correct + if (right) 1 else 0, missed = if (right) s.missed else s.missed + q.card
         )
-        viewModelScope.launch {
-            study.recordNotificationAnswer(q.card.key, right, q.introduces)
+        saving {
+            study.recordAnswer(q.card.key, right)
             if (right) {
                 delay(AFTER_CORRECT)
                 next(s.index)
@@ -68,6 +70,7 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
 
     companion object {
         const val QUESTIONS = 10
+        const val NO_IDEA = ""
         const val AFTER_CORRECT = 700L
     }
 }

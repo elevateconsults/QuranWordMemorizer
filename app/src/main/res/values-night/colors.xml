@@ -7,4 +7,5 @@
     <color name="notification_option">#336FE0B4</color>
     <color name="notification_button">#6FE0B4</color>
     <color name="notification_button_text">#00382A</color>
+    <color name="notification_quiet">#1FFFFFFF</color>
 </resources>

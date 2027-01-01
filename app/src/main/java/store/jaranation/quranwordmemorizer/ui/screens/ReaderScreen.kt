@@ -25,7 +25,6 @@ import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -56,6 +55,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import store.jaranation.quranwordmemorizer.data.preferences.ReaderMode
 import store.jaranation.quranwordmemorizer.data.preferences.Translation
@@ -67,6 +67,7 @@ import store.jaranation.quranwordmemorizer.ui.components.RoundButton
 import store.jaranation.quranwordmemorizer.ui.components.Segmented
 import store.jaranation.quranwordmemorizer.ui.components.SubPage
 import store.jaranation.quranwordmemorizer.ui.components.arabicStyle
+import store.jaranation.quranwordmemorizer.ui.components.markColor
 import store.jaranation.quranwordmemorizer.ui.components.verseMarker
 import store.jaranation.quranwordmemorizer.ui.viewmodels.PageSection
 import store.jaranation.quranwordmemorizer.ui.viewmodels.ReaderViewModel
@@ -137,22 +138,7 @@ fun ReaderScreen(startPage: Int, onBack: () -> Unit, onVerse: (Int, Int) -> Unit
         }
     }
 
-    detail?.let { d ->
-        ModalBottomSheet(onDismissRequest = { detail = null }, containerColor = MaterialTheme.colorScheme.surface) {
-            WordSheet(
-                d, asBaseWord = false,
-                onLearn = {
-                    scope.launch {
-                        viewModel.learn(d.word)
-                        detail = viewModel.detail(d.word)
-                    }
-                },
-                onKnown = { scope.launch { viewModel.markKnown(d); detail = null } },
-                onRemove = { scope.launch { viewModel.remove(d); detail = null } },
-                onVerse = { detail = null; onVerse(d.word.surah, d.word.ayah) }
-            )
-        }
-    }
+    WordDetailSheet(detail, { detail = null }, viewModel::mark, viewModel::remove, onVerse)
 }
 
 @Composable
@@ -171,9 +157,9 @@ private fun Section(
         if (section.basmalah != null && mode != ReaderMode.TRANSLATION) ArabicText(section.basmalah, size = size.sp)
     }
     when (mode) {
-        ReaderMode.ARABIC -> VerseText(section.verses, size, onWord)
+        ReaderMode.ARABIC -> VerseText(section.verses, size, onWord = onWord)
         ReaderMode.BOTH -> section.verses.forEach { v ->
-            VerseText(listOf(v), size, onWord)
+            VerseText(listOf(v), size, onWord = onWord)
             TranslatedVerse(v, translation)
         }
         ReaderMode.TRANSLATION -> section.verses.forEach { TranslatedVerse(it, translation) }
@@ -184,7 +170,7 @@ private val NOTE_NUMBER = Regex("""\[(\d+)]""")
 
 /** The verse in English. Rowwad's small numbers are footnotes: tapping the verse opens and closes them. */
 @Composable
-private fun TranslatedVerse(verse: Verse, translation: Translation) {
+internal fun TranslatedVerse(verse: Verse, translation: Translation) {
     val rowwad = translation == Translation.ROWWAD
     val notes = if (rowwad) verse.ayah.rowwadNotes else ""
     var open by rememberSaveable(verse.ayah.id, translation) { mutableStateOf(false) }
@@ -217,7 +203,9 @@ private fun TranslatedVerse(verse: Verse, translation: Translation) {
 }
 
 /** The text of some verses, and which characters belong to which word. */
-internal fun verseText(verses: List<Verse>, markColor: Color): Pair<AnnotatedString, List<Pair<IntRange, QuranWord>>> {
+internal fun verseText(
+    verses: List<Verse>, markColor: Color, wordColor: ((QuranWord) -> Color)? = null
+): Pair<AnnotatedString, List<Pair<IntRange, QuranWord>>> {
     val ranges = mutableListOf<Pair<IntRange, QuranWord>>()
     val text = buildAnnotatedString {
         verses.forEachIndexed { i, verse ->
@@ -225,7 +213,7 @@ internal fun verseText(verses: List<Verse>, markColor: Color): Pair<AnnotatedStr
             verse.words.forEach { word ->
                 append(word.beforeMark)
                 val start = length
-                append(word.text)
+                if (wordColor == null) append(word.text) else withStyle(SpanStyle(wordColor(word))) { append(word.text) }
                 append(word.afterMark)
                 ranges += (start until length) to word
                 // Keeps the verse marker on the same line as the last word.
@@ -237,10 +225,12 @@ internal fun verseText(verses: List<Verse>, markColor: Color): Pair<AnnotatedStr
     return text to ranges
 }
 
+/** Verses as running text. Any word can be tapped, and [color] can show something about each. */
 @Composable
-private fun VerseText(verses: List<Verse>, size: Int, onWord: (QuranWord) -> Unit) {
-    val marks = MaterialTheme.colorScheme.primary
-    val (text, ranges) = remember(verses, marks) { verseText(verses, marks) }
+internal fun VerseText(verses: List<Verse>, size: Int, color: ((QuranWord) -> Color)? = null, onWord: (QuranWord) -> Unit) {
+    val marks = if (color == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    val colours = color?.let { c -> verses.flatMap { it.words }.map(c) }
+    val (text, ranges) = remember(verses, marks, colours) { verseText(verses, marks, color) }
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     Text(
         text,

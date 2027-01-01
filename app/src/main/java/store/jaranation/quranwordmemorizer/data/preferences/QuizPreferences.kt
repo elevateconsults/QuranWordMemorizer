@@ -29,6 +29,7 @@ class QuizPreferences(private val context: Context) {
         val PAUSED = booleanPreferencesKey("paused")
         val HIDDEN = intPreferencesKey("hidden_questions")
         val LAST = longPreferencesKey("last_reminder_at")
+        val LAST_READING = longPreferencesKey("last_reading_check")
     }
 
     val quizSettings: Flow<QuizSettings> = context.dataStore.data.map { p ->
@@ -45,7 +46,8 @@ class QuizPreferences(private val context: Context) {
             nextVerse = p[Keys.NEXT_VERSE] ?: d.nextVerse,
             paused = p[Keys.PAUSED] ?: d.paused,
             hiddenQuestions = p[Keys.HIDDEN] ?: d.hiddenQuestions,
-            lastReminderAt = p[Keys.LAST] ?: d.lastReminderAt
+            lastReminderAt = p[Keys.LAST] ?: d.lastReminderAt,
+            lastReadingCheck = p[Keys.LAST_READING] ?: d.lastReadingCheck
         )
     }
 
@@ -63,6 +65,8 @@ class QuizPreferences(private val context: Context) {
     suspend fun updateVersesAtOnce(count: Int) = context.dataStore.edit { it[Keys.VERSES_AT_ONCE] = count }
     suspend fun updateNextVerse(verse: Int) = context.dataStore.edit { it[Keys.NEXT_VERSE] = verse }
     suspend fun updateLastReminder(millis: Long) = context.dataStore.edit { it[Keys.LAST] = millis }
+
+    suspend fun updateLastReadingCheck(millis: Long) = context.dataStore.edit { it[Keys.LAST_READING] = millis }
 
     suspend fun updatePaused(paused: Boolean, hiddenQuestions: Int = 0) = context.dataStore.edit {
         it[Keys.PAUSED] = paused

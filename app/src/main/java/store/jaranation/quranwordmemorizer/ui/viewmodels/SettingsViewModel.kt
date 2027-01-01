@@ -20,7 +20,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     val settings: Flow<QuizSettings> = preferences.quizSettings
 
     private fun change(block: suspend () -> Unit) {
-        viewModelScope.launch {
+        saving {
             block()
             QuizScheduler.reschedule(getApplication())
             ReminderSwitch.refresh(getApplication())
@@ -28,7 +28,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setPaused(paused: Boolean) {
-        viewModelScope.launch {
+        saving {
             if (paused) ReminderSwitch.pause(getApplication()) else ReminderSwitch.resume(getApplication())
         }
     }
@@ -37,9 +37,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun setWordMinutes(minutes: Int) = change { preferences.updateNotificationFrequency(minutes) }
     fun setVerseReminders(on: Boolean) = change { preferences.updateVersesEnabled(on) }
     fun setVerseMinutes(minutes: Int) = change { preferences.updateVerseFrequency(minutes) }
-    fun setVersesAtOnce(count: Int) { viewModelScope.launch { preferences.updateVersesAtOnce(count) } }
+    fun setVersesAtOnce(count: Int) { saving { preferences.updateVersesAtOnce(count) } }
     fun setHours(start: Int, end: Int) = change { preferences.updateTimeRange(start, end) }
-    fun setSource(source: QuizSource) { viewModelScope.launch { preferences.updateQuizSource(source) } }
+    fun setSource(source: QuizSource) { saving { preferences.updateQuizSource(source) } }
 
     fun sendWord() {
         viewModelScope.launch {

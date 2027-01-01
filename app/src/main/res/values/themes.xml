@@ -5,19 +5,26 @@
     </style>
 
     <style name="NotificationOption">
-        <item name="android:layout_width">match_parent</item>
-        <item name="android:layout_height">0dp</item>
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">match_parent</item>
         <item name="android:layout_weight">1</item>
-        <item name="android:layout_marginTop">6dp</item>
+        <item name="android:layout_margin">3dp</item>
         <item name="android:background">@drawable/notification_option</item>
         <item name="android:gravity">center</item>
-        <item name="android:maxLines">1</item>
+        <item name="android:maxLines">2</item>
         <item name="android:includeFontPadding">false</item>
         <item name="android:ellipsize">end</item>
-        <item name="android:paddingStart">12dp</item>
-        <item name="android:paddingEnd">12dp</item>
+        <item name="android:paddingStart">10dp</item>
+        <item name="android:paddingEnd">10dp</item>
         <item name="android:textColor">@color/notification_ink</item>
-        <item name="android:textSize">18sp</item>
+        <item name="android:textSize">16sp</item>
+    </style>
+
+    <!-- "I don't know" and "I know this": quieter than the answers. -->
+    <style name="NotificationUnsure" parent="NotificationOption">
+        <item name="android:background">@drawable/notification_quiet</item>
+        <item name="android:textColor">@color/notification_soft_ink</item>
+        <item name="android:textSize">15sp</item>
     </style>
 
     <style name="NotificationArabicOption">

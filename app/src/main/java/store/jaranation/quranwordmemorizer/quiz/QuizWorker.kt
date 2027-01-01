@@ -4,17 +4,19 @@ import android.content.Context
 import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import store.jaranation.quranwordmemorizer.data.preferences.AppPreferences
 import store.jaranation.quranwordmemorizer.data.preferences.QuizPreferences
 import store.jaranation.quranwordmemorizer.data.preferences.QuizSettings
 import store.jaranation.quranwordmemorizer.data.quran.QuranDatabase
+import store.jaranation.quranwordmemorizer.learn.StudyRepository
 import store.jaranation.quranwordmemorizer.learn.VerseLesson
 import store.jaranation.quranwordmemorizer.notifications.QuizNotificationManager
-import java.time.Instant
-import java.time.LocalDateTime
-import java.time.ZoneId
+import store.jaranation.quranwordmemorizer.notifications.ReminderSwitch
 
 abstract class ReminderWorker(context: Context, params: WorkerParameters, private val reminder: Reminder) :
     CoroutineWorker(context, params) {
@@ -31,7 +33,7 @@ abstract class ReminderWorker(context: Context, params: WorkerParameters, privat
             if (reminder.isOn(settings) && ActiveHours(settings.startTime, settings.endTime).contains(now)) {
                 show(settings, now)
             }
-            QuizNotificationManager(applicationContext).showSwitch(settings)
+            ReminderSwitch.refresh(applicationContext)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -75,8 +77,8 @@ class VerseWorker(context: Context, params: WorkerParameters) : ReminderWorker(c
             val settings = QuizPreferences(context).quizSettings.first()
             val goal = AppPreferences(context).settings.first()
             val range = VerseLesson.nextRange(goal.chapterFrom, goal.chapterTo, settings.versesAtOnce, settings.nextVerse)
-            val lesson = VerseLesson.load(QuranDatabase.get(context).dao(), goal.chapterSurah, range.first, range.last)
-            if (!QuizPreferences(context).quizSettings.first().paused) QuizNotificationManager(context).showVerse(lesson, 0, 0)
+            val lesson = VerseLesson.load(QuranDatabase.get(context).dao(), StudyRepository.create(context).knowledge(), goal.chapterSurah, range.first, range.last)
+            if (!QuizPreferences(context).quizSettings.first().paused) QuizNotificationManager(context).showVerse(lesson, 0, 0, 0)
         }
     }
 }

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,8 +33,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import store.jaranation.quranwordmemorizer.data.preferences.NewWords
 import store.jaranation.quranwordmemorizer.data.quran.QuranDatabase
+import store.jaranation.quranwordmemorizer.data.quran.Surah
 import store.jaranation.quranwordmemorizer.reading.GoalType
 import store.jaranation.quranwordmemorizer.reading.ReadingPlan
 import store.jaranation.quranwordmemorizer.ui.components.Accent
@@ -95,29 +98,16 @@ private fun ChapterForm(o: Overview, viewModel: OverviewViewModel, onBack: () ->
     var newWords by rememberSaveable { mutableStateOf(o.settings.newWordsPerDay) }
     var source by rememberSaveable { mutableStateOf(o.settings.newWordsFrom) }
     var choosing by rememberSaveable { mutableStateOf(false) }
-    var query by rememberSaveable { mutableStateOf("") }
 
     val surah = surahs.firstOrNull { it.id == surahId }
     val first = from.toIntOrNull()
     val last = to.toIntOrNull()
     val valid = surah != null && first != null && last != null && first in 1..last && last <= surah.ayahCount
-    if (choosing) SubPage("Choose a surah", { choosing = false }) { padding ->
-        Column(Modifier.padding(padding)) {
-            SearchField(query, { query = it }, "Find a surah", Modifier.padding(horizontal = 18.dp, vertical = 8.dp))
-            LazyColumn(contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)) {
-                val shown = surahs.filter { it.matches(query) }
-                itemsIndexed(shown, key = { _, s -> s.id }) { i, s ->
-                    Joined(i, shown.size) {
-                        SurahRow(s) {
-                            surahId = s.id
-                            from = "1"
-                            to = "${s.ayahCount}"
-                            choosing = false
-                        }
-                    }
-                }
-            }
-        }
+    if (choosing) SurahChooser(surahs, { choosing = false }) {
+        surahId = it.id
+        from = "1"
+        to = "${it.ayahCount}"
+        choosing = false
     } else SubPage("Chapter and pace", onBack, bottomBar = {
         PrimaryButton("Save", Modifier.fillMaxWidth().navigationBarsPadding().padding(18.dp), Icons.Rounded.Check, enabled = valid) {
             viewModel.setNewWords(newWords)
@@ -131,15 +121,7 @@ private fun ChapterForm(o: Overview, viewModel: OverviewViewModel, onBack: () ->
                 CardHeader(Icons.Rounded.Bookmark, Accent.GREEN, surah?.name.orEmpty(),
                     surah?.let { "${it.meaning}, ${it.ayahCount} verses" }.orEmpty())
                 SoftButton("Choose another surah", Modifier.fillMaxWidth(), Icons.Rounded.SwapHoriz) { choosing = true }
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    val number = KeyboardOptions(keyboardType = KeyboardType.Number)
-                    val shape = RoundedCornerShape(16.dp)
-                    OutlinedTextField(from, { from = it }, Modifier.weight(1f), label = { Text("From verse") },
-                        keyboardOptions = number, singleLine = true, isError = !valid, shape = shape)
-                    OutlinedTextField(to, { to = it }, Modifier.weight(1f), label = { Text("To verse") },
-                        keyboardOptions = number, singleLine = true, isError = !valid, shape = shape)
-                }
-                if (!valid && surah != null) Text("Enter verses between 1 and ${surah.ayahCount}.", color = MaterialTheme.colorScheme.error)
+                VerseFields(from, to, valid, surah, { from = it }, { to = it })
             }
             AppCard {
                 CardHeader(Icons.Rounded.CalendarMonth, Accent.CORAL, "How long?", "Your time to learn this chapter")
@@ -153,4 +135,33 @@ private fun ChapterForm(o: Overview, viewModel: OverviewViewModel, onBack: () ->
             }
         }
     }
+}
+
+@Composable
+internal fun SurahChooser(surahs: List<Surah>, onBack: () -> Unit, onChoose: (Surah) -> Unit) {
+    var query by rememberSaveable { mutableStateOf("") }
+    SubPage("Choose a surah", onBack) { padding ->
+        Column(Modifier.padding(padding)) {
+            SearchField(query, { query = it }, "Find a surah", Modifier.padding(horizontal = 18.dp, vertical = 8.dp))
+            LazyColumn(contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)) {
+                val shown = surahs.filter { it.matches(query) }
+                itemsIndexed(shown, key = { _, s -> s.id }) { i, s -> Joined(i, shown.size) { SurahRow(s) { onChoose(s) } } }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun VerseFields(
+    from: String, to: String, valid: Boolean, surah: Surah?, onFrom: (String) -> Unit, onTo: (String) -> Unit
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        val number = KeyboardOptions(keyboardType = KeyboardType.Number)
+        val shape = RoundedCornerShape(16.dp)
+        OutlinedTextField(from, onFrom, Modifier.weight(1f), label = { Text("From verse") },
+            keyboardOptions = number, singleLine = true, isError = !valid, shape = shape)
+        OutlinedTextField(to, onTo, Modifier.weight(1f), label = { Text("To verse") },
+            keyboardOptions = number, singleLine = true, isError = !valid, shape = shape)
+    }
+    if (!valid && surah != null) Text("Enter verses between 1 and ${surah.ayahCount}.", color = MaterialTheme.colorScheme.error)
 }

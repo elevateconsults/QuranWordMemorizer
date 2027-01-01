@@ -1,23 +1,27 @@
 package store.jaranation.quranwordmemorizer
 
-import store.jaranation.quranwordmemorizer.data.quran.searchKey
-import store.jaranation.quranwordmemorizer.learn.VerseLesson
-import store.jaranation.quranwordmemorizer.quiz.Answers
-import store.jaranation.quranwordmemorizer.quiz.Answers.normalise
+import java.time.LocalDateTime
+import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import store.jaranation.quranwordmemorizer.data.local.Passage
 import store.jaranation.quranwordmemorizer.data.local.ReadingDay
 import store.jaranation.quranwordmemorizer.data.local.ReviewCard
+import store.jaranation.quranwordmemorizer.data.quran.searchKey
 import store.jaranation.quranwordmemorizer.learn.RecallSession
 import store.jaranation.quranwordmemorizer.learn.RecallSession.Outcome
+import store.jaranation.quranwordmemorizer.learn.Rotation
 import store.jaranation.quranwordmemorizer.learn.Srs
+import store.jaranation.quranwordmemorizer.learn.VerseLesson
 import store.jaranation.quranwordmemorizer.quiz.ActiveHours
+import store.jaranation.quranwordmemorizer.quiz.Answers
+import store.jaranation.quranwordmemorizer.quiz.Answers.normalise
 import store.jaranation.quranwordmemorizer.reading.ReadingPlan
+import store.jaranation.quranwordmemorizer.reading.ReadingTimes
 import store.jaranation.quranwordmemorizer.reading.ReadingTracker
-import java.time.LocalDateTime
 
 private fun card(key: String) = ReviewCard(key, null, key, key, "", "", "")
 
@@ -82,6 +86,16 @@ class RecallSessionTest {
         assertEquals(5, s.finished)
     }
 
+    @Test fun aNewWordIsShownBeforeItIsAsked() {
+        val s = RecallSession(listOf("a", "b", "c", "d").map(::card))
+        s.met(card("a").copy(reps = 1))
+        assertEquals("b", s.current!!.key)
+        s.alreadyKnown()
+        s.answer(true)
+        assertTrue(s.current!!.key == "a" && s.current!!.met)
+        assertEquals(4, s.total)
+    }
+
     @Test fun lastWordMissedComesStraightBack() {
         val s = RecallSession(listOf(card("a")))
         s.answer(false)
@@ -132,6 +146,56 @@ class ReadingTest {
         assertEquals(15, ReadingPlan.nextStep(10, 4, met(5, 6, 7, 8, 9), 10))
         assertNull(ReadingPlan.nextStep(10, 0, met(5, 6, 7, 8), 10))
         assertNull(ReadingPlan.nextStep(60, 0, met(4, 5, 6, 7, 8, 9), 10))
+    }
+}
+
+class RotationTest {
+    private fun words(count: Int, stage: Int) = (1..count).map { card("$stage-$it").copy(reps = 3, stage = stage, lastReviewedAt = it.toLong()) }
+
+    @Test fun everyFamiliarWordComesRoundHoweverMany() {
+        val random = Random(1)
+        var cards = words(5, 0) + words(200, 5)
+        val asked = mutableMapOf<String, Int>()
+        for (turn in 1L..1000L) {
+            val key = Rotation.pick(cards, 1, random).single().key
+            asked.merge(key, 1, Int::plus)
+            cards = cards.map { if (it.key == key) it.copy(lastReviewedAt = 1000 + turn) else it }
+        }
+        assertEquals(205, asked.size)
+        val (learning, familiar) = asked.entries.partition { it.key.startsWith("0-") }
+        assertTrue(learning.minOf { it.value } > 5 * familiar.maxOf { it.value })
+        assertTrue(familiar.sumOf { it.value } >= 450) // the few new words don't crowd out the rest
+    }
+
+    @Test fun picksAreDifferentAndNeverMoreThanThereAre() {
+        val random = Random(2)
+        assertEquals(20, Rotation.pick(words(30, 0) + words(30, 4), 20, random).map { it.key }.toSet().size)
+        assertEquals(7, Rotation.pick(words(4, 0) + words(3, 4), 20, random).size)
+        assertTrue(Rotation.pick(emptyList(), 5, random).isEmpty())
+    }
+}
+
+class ReadingTimesTest {
+    private val friday = LocalDateTime.of(2027, 1, 1, 12, 0)
+    private val kahf = Passage.STARTERS[0]
+    private val mulk = Passage.STARTERS[1]
+
+    @Test fun eachSurahHasItsOwnDaysAndTime() {
+        assertEquals(friday.plusDays(7).withHour(10), ReadingTimes.next(kahf, friday))
+        assertEquals(friday.withHour(10), ReadingTimes.next(kahf, friday.minusDays(6)))
+        assertEquals(friday.withHour(21), ReadingTimes.next(mulk, friday))
+        assertEquals(friday.plusDays(1).withHour(21), ReadingTimes.next(mulk, friday.withHour(21)))
+        assertNull(ReadingTimes.next(Passage.STARTERS[2], friday)) // off until turned on
+        assertNull(ReadingTimes.next(mulk.copy(days = 0), friday))
+    }
+
+    @Test fun aReminderIsShownOnceAndNotAfterItsTimeHasPassed() {
+        assertEquals(friday.withHour(10), ReadingTimes.due(kahf, friday.minusHours(5), friday))
+        assertNull(ReadingTimes.due(kahf, friday.minusHours(2), friday))
+        assertNull(ReadingTimes.due(kahf, friday.minusHours(5), friday.withHour(9)))
+        assertNull(ReadingTimes.due(kahf, friday.minusDays(3), friday.withHour(23)))
+        // Last night's, seen just after midnight.
+        assertEquals(friday.minusDays(1).withHour(21), ReadingTimes.due(mulk, friday.minusDays(1), friday.withHour(0)))
     }
 }
 
@@ -188,13 +252,15 @@ class RemindersTest {
         assertEquals(1, hours.dueBetween(at(21, 55).minusDays(1), at(8, 5), 10, 12))
     }
 
-    @Test fun aGuessedNewWordComesBackTomorrow() {
-        val c = Srs.introduced(card("a"), 100, 0)
-        assertEquals(101, c.dueDay)
-        assertEquals(100, c.introducedDay)
-        assertEquals(1, c.reps)
-        val known = Srs.known(card("b"), 100, 0)
-        assertTrue(known.stage >= Srs.KNOWN_STAGE && known.introducedDay == 0L && known.dueDay == 114L)
+    @Test fun aWordJustMetIsAskedTheSameDay() {
+        val c = Srs.meet(card("a"), 100, 0)
+        assertTrue(c.met && c.dueDay == 100L && c.introducedDay == 100L)
+        assertEquals(101, Srs.answer(c, true, 100, 0).dueDay)
+        assertEquals(c, Srs.meet(c, 105, 9)) // seeing it again changes nothing
+        // Hundreds of words marked as known don't all return on the same day.
+        val known = (1..300).map { Srs.known(card("lemma:$it"), 100, 0) }
+        assertTrue(known.all { it.stage >= Srs.KNOWN_STAGE && it.introducedDay == 0L && it.dueDay in 114L..158L })
+        assertTrue(known.groupBy { it.dueDay }.values.maxOf { it.size } < 25)
     }
 
     @Test fun versesGoRoundTheGoal() {

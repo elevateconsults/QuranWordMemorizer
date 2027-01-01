@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.MaterialTheme
@@ -21,27 +23,32 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import java.util.Locale
 import store.jaranation.quranwordmemorizer.data.preferences.QuizSettings
 import store.jaranation.quranwordmemorizer.data.preferences.QuizSource
 import store.jaranation.quranwordmemorizer.data.preferences.ThemeMode
+import store.jaranation.quranwordmemorizer.data.preferences.Translation
 import store.jaranation.quranwordmemorizer.data.quran.QuranDatabase
 import store.jaranation.quranwordmemorizer.notifications.QuizNotificationManager
+import store.jaranation.quranwordmemorizer.ui.components.Accent
 import store.jaranation.quranwordmemorizer.ui.components.AppCard
 import store.jaranation.quranwordmemorizer.ui.components.Choices
 import store.jaranation.quranwordmemorizer.ui.components.GroupLabel
 import store.jaranation.quranwordmemorizer.ui.components.Hairline
+import store.jaranation.quranwordmemorizer.ui.components.NavRow
 import store.jaranation.quranwordmemorizer.ui.components.RowGroup
 import store.jaranation.quranwordmemorizer.ui.components.Segmented
 import store.jaranation.quranwordmemorizer.ui.components.SoftButton
 import store.jaranation.quranwordmemorizer.ui.components.SubPage
 import store.jaranation.quranwordmemorizer.ui.components.SubPageBody
 import store.jaranation.quranwordmemorizer.ui.components.SwitchRow
+import store.jaranation.quranwordmemorizer.ui.viewmodels.Overview
 import store.jaranation.quranwordmemorizer.ui.viewmodels.OverviewViewModel
 import store.jaranation.quranwordmemorizer.ui.viewmodels.SettingsViewModel
-import java.util.Locale
+import store.jaranation.quranwordmemorizer.ui.viewmodels.Verse
 
 @Composable
-fun SettingsScreen(overview: OverviewViewModel, onBack: () -> Unit, onChapter: () -> Unit, viewModel: SettingsViewModel = viewModel()) {
+fun SettingsScreen(overview: OverviewViewModel, onBack: () -> Unit, onChapter: () -> Unit, onSurah: (Int) -> Unit, viewModel: SettingsViewModel = viewModel()) {
     val s by viewModel.settings.collectAsStateWithLifecycle(QuizSettings())
     val app by overview.overview.collectAsStateWithLifecycle()
     SubPage("Settings", onBack) { padding ->
@@ -53,14 +60,23 @@ fun SettingsScreen(overview: OverviewViewModel, onBack: () -> Unit, onChapter: (
             )
             GroupLabel("Reminders")
             ReminderPermissionCard()
-            if (s.anyReminders) RowGroup {
+            val surahs = app?.passages.orEmpty()
+            if (s.anyReminders || surahs.any { reminderLabel(it.passage) != null }) RowGroup {
                 SwitchRow("All reminders", if (s.paused) "Paused. Nothing will pop up." else "Also in your notification panel", !s.paused) {
                     viewModel.setPaused(!it)
                 }
             }
-            WordReminders(s, viewModel)
+            WordReminders(s, app, viewModel)
             VerseReminders(s, viewModel, onChapter)
             if (s.anyReminders) ActiveHoursCard(s, viewModel)
+            GroupLabel("Surah reminders, at their own time")
+            RowGroup {
+                surahs.forEach { r ->
+                    NavRow(Icons.Rounded.MenuBook, Accent.GOLD, r.surah.name, reminderLabel(r.passage) ?: "No reminder") { onSurah(r.passage.id) }
+                    Hairline(72.dp)
+                }
+                NavRow(Icons.Rounded.Add, Accent.GREEN, "Add a surah", "With its own days and time") { onSurah(0) }
+            }
             GroupLabel("About the text")
             Credits()
         }
@@ -87,7 +103,7 @@ private fun TryNow(text: String, paused: Boolean, send: () -> Unit) {
 }
 
 @Composable
-private fun WordReminders(s: QuizSettings, viewModel: SettingsViewModel) = RowGroup {
+private fun WordReminders(s: QuizSettings, app: Overview?, viewModel: SettingsViewModel) = RowGroup {
     SwitchRow("Word questions", "They wait for you until answered, up to ${QuizNotificationManager.MAX_WAITING}", s.isNotificationEnabled, viewModel::setWordReminders)
     if (s.isNotificationEnabled) {
         Hairline()
@@ -96,12 +112,12 @@ private fun WordReminders(s: QuizSettings, viewModel: SettingsViewModel) = RowGr
             Choices(listOf(5, 10, 15, 30, 60, 120), s.notificationFrequency, ::minutesLabel, viewModel::setWordMinutes)
             Label("Ask me about")
             Segmented(
-                listOf(QuizSource.PRACTICE to "My practice", QuizSource.CORE to "All core ${QuranDatabase.CORE_WORDS}"), s.quizSource,
+                listOf(QuizSource.PRACTICE to "My words", QuizSource.CORE to "All core ${QuranDatabase.CORE_WORDS}"), s.quizSource,
                 onSelect = viewModel::setSource
             )
             Text(
-                if (s.quizSource == QuizSource.PRACTICE) "Today's new words, words due for review and your weakest ones."
-                else "Any of the ${QuranDatabase.CORE_WORDS} most frequent words, in random order.",
+                if (s.quizSource == QuizSource.PRACTICE) "Every word you have met, however many. Ones you are still learning come more often. Up to ${app?.settings?.newWordsPerDay ?: 5} new words a day are shown first."
+                else "The core words you have met, in random order, and today's new ones.",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             TryNow("Send a word now", s.paused, viewModel::sendWord)
@@ -152,7 +168,8 @@ private fun Credits() = AppCard {
     Text("Quran text and font: King Fahd Glorious Quran Printing Complex. Page and word positions: Quran.ws. Base words and " +
         "roots: Quranic Arabic Corpus by Kais Dukes, corpus.quran.com.", style = style, color = ink)
     Text("English word meanings: the word-by-word package published by kmaslesa; its original source isn't stated. The short " +
-        "meanings of the core ${QuranDatabase.CORE_WORDS} base words were written for this app with AI help and haven't been checked by a scholar.",
+        "meanings of the core ${QuranDatabase.CORE_WORDS} base words and some others, the meanings of joined letters, and where words come apart, were " +
+        "made for this app with AI help and haven't been checked by a scholar.",
         style = style, color = ink)
     Text("Translation by Rowwad Translation Center, published by QuranEnc.com, version 1.0.22. If you notice a mistake in it, " +
         "please tell QuranEnc.com.", style = style, color = ink)

@@ -1,17 +1,19 @@
 package store.jaranation.quranwordmemorizer.data.preferences
 
 import android.content.Context
+import androidx.compose.foundation.layout.size
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import java.time.LocalDate
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import store.jaranation.quranwordmemorizer.reading.GoalType
-import java.time.LocalDate
 
 private val Context.appStore: DataStore<Preferences> by preferencesDataStore(name = "app_settings")
 
@@ -40,7 +42,10 @@ data class AppSettings(
     val chapterFrom: Int = 1,
     val chapterTo: Int = 11,
     val chapterDays: Int = 7,
-    val chapterStartDay: Long = 0
+    val chapterStartDay: Long = 0,
+    /** How far the quick check of the core words has got: the last base word seen. */
+    val coreChecked: Int = 0,
+    val coreCheckDone: Boolean = false
 )
 
 class AppPreferences(private val context: Context) {
@@ -63,6 +68,8 @@ class AppPreferences(private val context: Context) {
         val TO = intPreferencesKey("chapter_to")
         val DAYS = intPreferencesKey("chapter_days")
         val START = longPreferencesKey("chapter_start")
+        val CHECKED = intPreferencesKey("core_checked")
+        val CHECK_DONE = booleanPreferencesKey("core_check_done")
     }
 
     private fun today() = LocalDate.now().toEpochDay()
@@ -87,7 +94,9 @@ class AppPreferences(private val context: Context) {
             chapterFrom = p[K.FROM] ?: d.chapterFrom,
             chapterTo = p[K.TO] ?: d.chapterTo,
             chapterDays = p[K.DAYS] ?: d.chapterDays,
-            chapterStartDay = p[K.START] ?: today()
+            chapterStartDay = p[K.START] ?: today(),
+            coreChecked = p[K.CHECKED] ?: 0,
+            coreCheckDone = p[K.CHECK_DONE] ?: false
         )
     }
 
@@ -108,6 +117,12 @@ class AppPreferences(private val context: Context) {
     suspend fun setNewWordsPerDay(count: Int) = context.appStore.edit { it[K.NEW_WORDS] = count.coerceIn(1, 20) }
 
     suspend fun setNewWordsFrom(source: NewWords) = context.appStore.edit { it[K.NEW_FROM] = source.name }
+
+    /** Past the last core word the check is done, and starts again from the top next time. */
+    suspend fun setCoreChecked(lemmaId: Int, done: Boolean) = context.appStore.edit {
+        it[K.CHECKED] = if (done) 0 else lemmaId
+        if (done) it[K.CHECK_DONE] = true
+    }
 
     suspend fun setMinutesGoal(minutes: Int) = context.appStore.edit {
         it[K.GOAL_TYPE] = GoalType.MINUTES.name
