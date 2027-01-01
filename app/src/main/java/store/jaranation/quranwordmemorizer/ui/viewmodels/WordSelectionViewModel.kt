@@ -10,7 +10,7 @@ import store.jaranation.quranwordmemorizer.data.preferences.QuizPreferences
 import store.jaranation.quranwordmemorizer.data.repository.WordRepository
 
 class WordSelectionViewModel(application: Application) : AndroidViewModel(application) {
-    private val repository = WordRepository(WordDatabase.getDatabase(application).wordDao())
+    private val repository = WordDatabase.getDatabase(application).let { WordRepository(it.wordDao(), it.progressDao()) }
     private val preferences = QuizPreferences(application)
     
     val userWords = repository.getWordsBySource("user")
@@ -45,12 +45,7 @@ class WordSelectionViewModel(application: Application) : AndroidViewModel(applic
     
     fun saveSelection() {
         viewModelScope.launch {
-            preferences.updateSelectedWords(_selectedWordIds.value)
-            preferences.updateQuizDuration(_quizDuration.value)
-            // Automatically switch to selected words mode if words are selected
-            if (_selectedWordIds.value.isNotEmpty()) {
-                preferences.updateQuizSource("selected")
-            }
+            preferences.selectWords(_selectedWordIds.value, _quizDuration.value)
         }
     }
 } 

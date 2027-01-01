@@ -11,6 +11,7 @@ import kotlinx.coroutines.launch
 import store.jaranation.quranwordmemorizer.data.local.Word
 import store.jaranation.quranwordmemorizer.data.local.WordDatabase
 import store.jaranation.quranwordmemorizer.data.repository.WordRepository
+import store.jaranation.quranwordmemorizer.quiz.QuizManager
 
 data class QuizState(
     val currentWord: Word? = null,
@@ -22,7 +23,7 @@ data class QuizState(
 )
 
 class QuizViewModel(application: Application) : AndroidViewModel(application) {
-    private val repository = WordRepository(WordDatabase.getDatabase(application).wordDao())
+    private val repository = WordDatabase.getDatabase(application).let { WordRepository(it.wordDao(), it.progressDao()) }
     private val words = mutableListOf<Word>()
     
     private val _quizState = MutableStateFlow(QuizState())
@@ -35,6 +36,7 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
     private fun loadWords() {
         viewModelScope.launch {
             try {
+                WordDatabase.getDatabase(getApplication()).ensureStarterWords(getApplication())
                 words.clear()
                 words.addAll(repository.allWords.first())
                 if (words.isNotEmpty()) {
@@ -66,9 +68,11 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
         val currentWord = words.random()
         val wrongOptions = words
             .filter { it != currentWord }
+            .map { it.englishMeaning }
+            .distinctBy(QuizManager::normalise)
+            .filter { QuizManager.normalise(it) != QuizManager.normalise(currentWord.englishMeaning) }
             .shuffled()
             .take(3)
-            .map { it.englishMeaning }
         
         val options = (wrongOptions + currentWord.englishMeaning).shuffled()
         

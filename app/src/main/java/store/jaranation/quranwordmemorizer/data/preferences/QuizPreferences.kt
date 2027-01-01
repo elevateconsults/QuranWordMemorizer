@@ -2,81 +2,59 @@ package store.jaranation.quranwordmemorizer.data.preferences
 
 import android.content.Context
 import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.core.*
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import java.time.LocalDate
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "quiz_settings")
 
 class QuizPreferences(private val context: Context) {
-    
-    private object PreferencesKeys {
-        val NOTIFICATION_ENABLED = booleanPreferencesKey("notification_enabled")
-        val NOTIFICATION_FREQUENCY = intPreferencesKey("notification_frequency")
-        val QUIZ_SOURCE = stringPreferencesKey("quiz_source")
-        val START_TIME = intPreferencesKey("start_time")
-        val END_TIME = intPreferencesKey("end_time")
-        val SELECTED_WORD_IDS = stringPreferencesKey("selected_word_ids")
-        val QUIZ_DURATION = intPreferencesKey("quiz_duration")
-        val TEST_MODE = booleanPreferencesKey("test_mode")
+
+    private object Keys {
+        val ENABLED = booleanPreferencesKey("notification_enabled")
+        val FREQUENCY = intPreferencesKey("notification_frequency")
+        val SOURCE = stringPreferencesKey("quiz_source")
+        val START = intPreferencesKey("start_time")
+        val END = intPreferencesKey("end_time")
+        val SELECTED = stringPreferencesKey("selected_word_ids")
+        val DURATION = intPreferencesKey("quiz_duration")
+        val SELECTED_UNTIL = longPreferencesKey("selected_until_day")
     }
 
-    val quizSettings: Flow<QuizSettings> = context.dataStore.data.map { preferences ->
+    val quizSettings: Flow<QuizSettings> = context.dataStore.data.map { p ->
+        val d = QuizSettings()
         QuizSettings(
-            isNotificationEnabled = preferences[PreferencesKeys.NOTIFICATION_ENABLED] ?: true,
-            notificationFrequency = preferences[PreferencesKeys.NOTIFICATION_FREQUENCY] ?: 4,
-            quizSource = preferences[PreferencesKeys.QUIZ_SOURCE] ?: "both",
-            startTime = preferences[PreferencesKeys.START_TIME] ?: 8,
-            endTime = preferences[PreferencesKeys.END_TIME] ?: 22,
-            selectedWordIds = preferences[PreferencesKeys.SELECTED_WORD_IDS]?.split(",")
-                ?.mapNotNull { it.toIntOrNull() }
-                ?.toSet() ?: emptySet(),
-            quizDuration = preferences[PreferencesKeys.QUIZ_DURATION] ?: 7,
-            isTestMode = preferences[PreferencesKeys.TEST_MODE] ?: false
+            isNotificationEnabled = p[Keys.ENABLED] ?: d.isNotificationEnabled,
+            notificationFrequency = p[Keys.FREQUENCY] ?: d.notificationFrequency,
+            quizSource = QuizSource.from(p[Keys.SOURCE]),
+            startTime = p[Keys.START] ?: d.startTime,
+            endTime = p[Keys.END] ?: d.endTime,
+            selectedWordIds = p[Keys.SELECTED]?.split(",")?.mapNotNull { it.toIntOrNull() }?.toSet() ?: emptySet(),
+            quizDuration = p[Keys.DURATION] ?: d.quizDuration,
+            selectedUntilDay = p[Keys.SELECTED_UNTIL] ?: d.selectedUntilDay
         )
     }
 
-    suspend fun updateNotificationEnabled(enabled: Boolean) {
-        context.dataStore.edit { preferences ->
-            preferences[PreferencesKeys.NOTIFICATION_ENABLED] = enabled
-        }
+    suspend fun updateNotificationEnabled(enabled: Boolean) = context.dataStore.edit { it[Keys.ENABLED] = enabled }
+    suspend fun updateNotificationFrequency(minutes: Int) = context.dataStore.edit { it[Keys.FREQUENCY] = minutes }
+    suspend fun updateQuizSource(source: QuizSource) = context.dataStore.edit { it[Keys.SOURCE] = source.key }
+
+    suspend fun updateTimeRange(startHour: Int, endHour: Int) = context.dataStore.edit {
+        it[Keys.START] = startHour
+        it[Keys.END] = endHour
     }
 
-    suspend fun updateNotificationFrequency(hours: Int) {
-        context.dataStore.edit { preferences ->
-            preferences[PreferencesKeys.NOTIFICATION_FREQUENCY] = hours
-        }
+    suspend fun selectWords(wordIds: Set<Int>, days: Int) = context.dataStore.edit {
+        it[Keys.SELECTED] = wordIds.joinToString(",")
+        it[Keys.DURATION] = days
+        it[Keys.SELECTED_UNTIL] = LocalDate.now().toEpochDay() + days - 1
+        if (wordIds.isNotEmpty()) it[Keys.SOURCE] = QuizSource.SELECTED.key
     }
-
-    suspend fun updateQuizSource(source: String) {
-        context.dataStore.edit { preferences ->
-            preferences[PreferencesKeys.QUIZ_SOURCE] = source
-        }
-    }
-
-    suspend fun updateTimeRange(startHour: Int, endHour: Int) {
-        context.dataStore.edit { preferences ->
-            preferences[PreferencesKeys.START_TIME] = startHour
-            preferences[PreferencesKeys.END_TIME] = endHour
-        }
-    }
-
-    suspend fun updateSelectedWords(wordIds: Set<Int>) {
-        context.dataStore.edit { preferences ->
-            preferences[PreferencesKeys.SELECTED_WORD_IDS] = wordIds.joinToString(",")
-        }
-    }
-
-    suspend fun updateQuizDuration(days: Int) {
-        context.dataStore.edit { preferences ->
-            preferences[PreferencesKeys.QUIZ_DURATION] = days
-        }
-    }
-
-    suspend fun updateTestMode(enabled: Boolean) {
-        context.dataStore.edit { preferences ->
-            preferences[PreferencesKeys.TEST_MODE] = enabled
-        }
-    }
-} 
+}

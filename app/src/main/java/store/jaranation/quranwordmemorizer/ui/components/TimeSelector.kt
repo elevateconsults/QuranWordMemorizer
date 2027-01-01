@@ -32,7 +32,7 @@ fun TimeSelector(
             modifier = Modifier.padding(vertical = 8.dp)
         ) {
             Text(
-                text = String.format("%02d:00", time),
+                text = String.format(java.util.Locale.US, "%02d:00", time),
                 style = MaterialTheme.typography.titleMedium
             )
         }

@@ -12,9 +12,8 @@ import store.jaranation.quranwordmemorizer.data.repository.WordRepository
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class WordBankViewModel(application: Application) : AndroidViewModel(application) {
-    private val repository: WordRepository = WordRepository(
-        WordDatabase.getDatabase(application).wordDao()
-    )
+    private val repository: WordRepository = 
+        WordDatabase.getDatabase(application).let { WordRepository(it.wordDao(), it.progressDao()) }
     
     private val _currentSource = MutableStateFlow<String?>(null)
     val currentSource: StateFlow<String?> = _currentSource.asStateFlow()
@@ -29,7 +28,10 @@ class WordBankViewModel(application: Application) : AndroidViewModel(application
     val totalWordsCount: StateFlow<Int> = _totalWordsCount.asStateFlow()
 
     init {
-        refreshWordCounts()
+        viewModelScope.launch {
+            WordDatabase.getDatabase(getApplication()).ensureStarterWords(getApplication())
+            refreshWordCounts()
+        }
     }
 
     val words: StateFlow<List<Word>> = _currentSource
@@ -51,6 +53,7 @@ class WordBankViewModel(application: Application) : AndroidViewModel(application
 
     fun insertWord(word: Word) = viewModelScope.launch {
         repository.insert(word)
+        refreshWordCounts()
     }
 
     fun updateWord(word: Word) = viewModelScope.launch {
@@ -60,6 +63,7 @@ class WordBankViewModel(application: Application) : AndroidViewModel(application
     fun deleteWord(word: Word) = viewModelScope.launch {
         if (word.source == "user") {
             repository.delete(word)
+            refreshWordCounts()
         }
     }
 

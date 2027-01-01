@@ -30,12 +30,7 @@
         <receiver
             android:name=".notifications.QuizBroadcastReceiver"
             android:enabled="true"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="ANSWER_ACTION" />
-                <action android:name="NEXT_QUESTION" />
-            </intent-filter>
-        </receiver>
+            android:exported="false" />
     </application>
 
 </manifest>

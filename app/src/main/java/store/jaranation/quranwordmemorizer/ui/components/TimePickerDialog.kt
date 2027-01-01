@@ -97,7 +97,7 @@ private fun NumberPicker(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = String.format("%02d", number),
+                    text = String.format(java.util.Locale.US, "%02d", number),
                     style = MaterialTheme.typography.headlineMedium.copy(
                         color = if (number == value) 
                             MaterialTheme.colorScheme.primary 

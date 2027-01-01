@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface WordDao {
     @Insert
-    suspend fun insertWord(word: Word)
+    suspend fun insertWord(word: Word): Long
 
     @Insert
     suspend fun insertAll(words: List<Word>)
@@ -34,9 +34,6 @@ interface WordDao {
 
     @Query("SELECT COUNT(*) FROM word_bank")
     suspend fun getTotalWordsCount(): Int
-
-    @Query("SELECT * FROM word_bank WHERE source = 'quranic' ORDER BY RANDOM() LIMIT :limit")
-    suspend fun getUnquizzedWords(limit: Int): List<Word>
 
     @Query("SELECT * FROM word_bank WHERE id IN (:wordIds)")
     fun getWordsByIds(wordIds: List<Int>): Flow<List<Word>>

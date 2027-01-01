@@ -1,96 +1,56 @@
 package store.jaranation.quranwordmemorizer.quiz
 
 import android.content.Context
-import androidx.work.*
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
 import store.jaranation.quranwordmemorizer.data.preferences.QuizPreferences
-import java.util.concurrent.TimeUnit
+import store.jaranation.quranwordmemorizer.data.preferences.QuizSettings
 import java.time.LocalDateTime
-import java.time.LocalTime
-import java.time.temporal.ChronoUnit
+import java.util.concurrent.TimeUnit
 
-class QuizScheduler {
-    companion object {
-        private const val QUIZ_WORK_NAME = "quiz_notification_work"
-        private const val TEST_MODE_INTERVAL = 2L // 2 minutes for testing
-        private const val MIN_PERIODIC_INTERVAL = 15L // WorkManager minimum interval
+/**
+ * Keeps exactly one reminder queued. Each [QuizWorker] run queues the next one itself, and WorkManager
+ * stores it, so reminders carry on after the app is closed or the phone restarts.
+ */
+object QuizScheduler {
+    private const val WORK_NAME = "quiz_reminder"
+    private const val OLD_WORK_NAME = "quiz_notification_work"
 
-        fun scheduleQuizNotifications(context: Context) {
-            val preferences = QuizPreferences(context)
-            
-            // Get current settings
-            val settings = runBlocking { preferences.quizSettings.first() }
-            
-            if (!settings.isNotificationEnabled) {
-                cancelQuizNotifications(context)
-                return
-            }
+    /** On app start: starts reminders if none are queued, without resetting the wait. */
+    suspend fun ensureScheduled(context: Context) {
+        WorkManager.getInstance(context).cancelAllWorkByTag(OLD_WORK_NAME)
+        enqueue(context, settings(context), ExistingWorkPolicy.KEEP)
+    }
 
-            // Use test mode interval if enabled
-            val requestedInterval = if (settings.isTestMode) {
-                TEST_MODE_INTERVAL
-            } else {
-                settings.notificationFrequency.toLong()
-            }
+    /** After a settings change: starts the wait again with the new settings. */
+    suspend fun reschedule(context: Context) =
+        enqueue(context, settings(context), ExistingWorkPolicy.REPLACE)
 
-            // Cancel any existing work
-            WorkManager.getInstance(context).cancelAllWorkByTag(QUIZ_WORK_NAME)
+    /** From a running reminder: queues the one after it. */
+    suspend fun scheduleNext(context: Context) =
+        enqueue(context, settings(context), ExistingWorkPolicy.APPEND_OR_REPLACE)
 
-            val workRequest = if (requestedInterval < MIN_PERIODIC_INTERVAL) {
-                // For intervals less than 15 minutes, use OneTimeWorkRequest with chain
-                val initialDelay = requestedInterval
-                OneTimeWorkRequestBuilder<QuizWorker>()
-                    .setInitialDelay(initialDelay, TimeUnit.MINUTES)
-                    .setConstraints(
-                        Constraints.Builder()
-                            .setRequiredNetworkType(NetworkType.NOT_REQUIRED)
-                            .build()
-                    )
-                    .addTag(QUIZ_WORK_NAME)
-                    .build()
-            } else {
-                // For intervals 15 minutes or greater, use PeriodicWorkRequest
-                PeriodicWorkRequestBuilder<QuizWorker>(
-                    requestedInterval, TimeUnit.MINUTES,
-                    (requestedInterval * 0.1).toLong(), TimeUnit.MINUTES  // 10% flex interval
-                )
-                .setConstraints(
-                    Constraints.Builder()
-                        .setRequiredNetworkType(NetworkType.NOT_REQUIRED)
-                        .build()
-                )
-                .addTag(QUIZ_WORK_NAME)
+    fun cancel(context: Context) {
+        WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
+    }
+
+    private suspend fun settings(context: Context) = QuizPreferences(context).quizSettings.first()
+
+    private fun enqueue(context: Context, settings: QuizSettings, policy: ExistingWorkPolicy) {
+        if (!settings.isNotificationEnabled) {
+            cancel(context)
+            return
+        }
+        val delay = ActiveHours(settings.startTime, settings.endTime)
+            .delayUntilNext(LocalDateTime.now(), settings.notificationFrequency.coerceAtLeast(1).toLong())
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            WORK_NAME,
+            policy,
+            OneTimeWorkRequestBuilder<QuizWorker>()
+                .setInitialDelay(delay.toMillis(), TimeUnit.MILLISECONDS)
                 .build()
-            }
-
-            if (requestedInterval < MIN_PERIODIC_INTERVAL) {
-                // For short intervals, enqueue as OneTimeWork
-                WorkManager.getInstance(context)
-                    .enqueue(workRequest)
-                    
-                // Schedule the next work after this one completes
-                WorkManager.getInstance(context)
-                    .getWorkInfoByIdLiveData(workRequest.id)
-                    .observeForever { workInfo ->
-                        if (workInfo?.state == WorkInfo.State.SUCCEEDED) {
-                            // Schedule next notification
-                            scheduleQuizNotifications(context)
-                        }
-                    }
-            } else {
-                // For longer intervals, enqueue as PeriodicWork
-                WorkManager.getInstance(context)
-                    .enqueueUniquePeriodicWork(
-                        QUIZ_WORK_NAME,
-                        ExistingPeriodicWorkPolicy.UPDATE,
-                        workRequest as PeriodicWorkRequest
-                    )
-            }
-        }
-
-        fun cancelQuizNotifications(context: Context) {
-            WorkManager.getInstance(context).cancelAllWorkByTag(QUIZ_WORK_NAME)
-        }
+        )
     }
 }
