@@ -42,6 +42,7 @@ import store.jaranation.quranwordmemorizer.data.local.WordDatabase
 import store.jaranation.quranwordmemorizer.data.preferences.AppPreferences
 import store.jaranation.quranwordmemorizer.data.preferences.ReaderMode
 import store.jaranation.quranwordmemorizer.data.preferences.ThemeMode
+import store.jaranation.quranwordmemorizer.data.preferences.Translation
 
 /** Walks through the real app the way a person would. */
 @OptIn(ExperimentalTestApi::class)
@@ -66,6 +67,7 @@ class AppTest {
                     setNewWordsPerDay(5)
                     setTheme(ThemeMode.SYSTEM)
                     setReaderMode(ReaderMode.ARABIC)
+                    setTranslation(Translation.ROWWAD)
                     setLastPage(1)
                 }
             }
@@ -114,10 +116,20 @@ class AppTest {
         waitFor("The Opening")
         shot("reader-fatihah")
         tap("With translation")
-        waitFor("Praise be to Allah, Lord of the Worlds")
+        waitFor("All praise is due to Allah")
+        compose.onNodeWithText("All praise is due to Allah", substring = true).performClick()
+        waitFor("God\u2019s unique name")
         shot("reader-both")
+        tap("Itani")
+        waitFor("Praise be to Allah, Lord of the Worlds.")
         tap("Translation")
-        waitFor("Show us the straight path")
+        waitFor("Guide us to the straight path.")
+        compose.waitUntil(20_000) { // no Arabic verses left
+            compose.onAllNodes(hasText("\u0661", substring = true)).fetchSemanticsNodes().isEmpty()
+        }
+        shot("reader-itani")
+        tap("Rowwad")
+        waitFor("All praise is due to Allah")
         tap("Arabic")
         compose.onNodeWithContentDescription("Bookmark this page").performClick()
         compose.waitUntilAtLeastOneExists(androidx.compose.ui.test.hasContentDescription("Remove bookmark"), 10_000)
@@ -202,6 +214,9 @@ class AppTest {
         tap("Today")
         compose.onNodeWithContentDescription("Settings").performClick()
         waitFor("Word reminders")
+        compose.onNodeWithText("ClearQuran.com").performScrollTo()
+        shot("credits")
+        compose.onNodeWithText("Dark").performScrollTo()
         tap("Dark")
         shot("settings-dark")
         compose.onNodeWithContentDescription("Back").performClick()

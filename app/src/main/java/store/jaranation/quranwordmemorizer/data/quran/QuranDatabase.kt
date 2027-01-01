@@ -30,7 +30,10 @@ data class Ayah(
     val number: Int,
     val page: Int,
     val juz: Int,
-    val translation: String
+    val rowwad: String,
+    /** The publisher's footnotes, one per line, each starting with its number: "[1] ...". Often empty. */
+    @ColumnInfo(name = "rowwad_notes") val rowwadNotes: String,
+    val itani: String
 )
 
 /** A base word. Ids are ordered by how often the word occurs, so 1 is the most frequent. */
@@ -108,7 +111,7 @@ interface QuranDao {
     suspend fun randomCommonLemmas(limit: Int): List<Lemma>
 }
 
-@Database(entities = [Surah::class, Ayah::class, Lemma::class, QuranWord::class], version = 1, exportSchema = true)
+@Database(entities = [Surah::class, Ayah::class, Lemma::class, QuranWord::class], version = 2, exportSchema = true)
 abstract class QuranDatabase : RoomDatabase() {
     abstract fun dao(): QuranDao
 
@@ -119,11 +122,14 @@ abstract class QuranDatabase : RoomDatabase() {
         @Volatile private var instance: QuranDatabase? = null
 
         fun get(context: Context): QuranDatabase = instance ?: synchronized(this) {
-            instance ?: Room.databaseBuilder(context.applicationContext, QuranDatabase::class.java, "quran.db")
+            instance ?: build(context).also { instance = it }
+        }
+
+        internal fun build(context: Context): QuranDatabase =
+            Room.databaseBuilder(context.applicationContext, QuranDatabase::class.java, "quran.db")
                 .createFromAsset("quran.db")
                 // Read-only content with no user data: an updated copy simply replaces the old one.
                 .fallbackToDestructiveMigration()
-                .build().also { instance = it }
-        }
+                .build()
     }
 }

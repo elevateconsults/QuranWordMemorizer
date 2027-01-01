@@ -4,11 +4,12 @@
 Inputs (pass their paths; see docs/DATA_SOURCES.md for where each comes from):
   --text        hafs.json       from npm @quran.ws/text 1.0.0
   --gloss       data.json       from npm @kmaslesa/holy-quran-word-by-word-full-data 1.0.6
-  --morphology  morphology-ar parquet, --translation en-pickthall parquet
+  --morphology  morphology-ar parquet, --names en-pickthall parquet (used only for the English surah names)
                                 from Hugging Face quranlab/quran
+  --rowwad      english_rwwad csv from quranenc.com, --itani clearquran-allah-edition.txt from clearquran.com
 Requires pyarrow. Any verse that does not line up word for word stops the build.
 """
-import argparse, bisect, collections, json, os, re, sqlite3, unicodedata
+import argparse, bisect, collections, csv, io, json, os, re, sqlite3, unicodedata
 import pyarrow.parquet as pq
 
 # Verses where the printed text and the meanings split words differently.
@@ -30,9 +31,20 @@ def bare_meaning(g):
     s = re.sub(r"\s+", " ", s).strip(" ,.;:-")
     return s or re.sub(r"[()\[\]]", "", g).strip()
 
+def read_rowwad(path):
+    """The wording and its footnotes, both kept whole as QuranEnc's terms require."""
+    text = open(path, encoding="utf-8-sig").read()
+    rows = csv.DictReader(io.StringIO(text[text.index("id,sura,aya,"):]))
+    return {(int(r["sura"]), int(r["aya"])): (r["translation"].strip(),
+            "\n".join(x.strip() for x in r["footnotes"].strip().splitlines())) for r in rows}
+
+def read_itani(path):
+    lines = (l.split("|", 2) for l in open(path, encoding="utf-8-sig") if re.match(r"\d+\|\d+\|", l))
+    return {(int(s), int(n)): text.strip() for s, n, text in lines}
+
 def main():
     ap = argparse.ArgumentParser()
-    for a in ("text", "gloss", "morphology", "translation", "out"):
+    for a in ("text", "gloss", "morphology", "names", "rowwad", "itani", "out"):
         ap.add_argument("--" + a, required=True)
     a = ap.parse_args()
 
@@ -48,7 +60,10 @@ def main():
     morph = collections.defaultdict(lambda: collections.defaultdict(list))
     for r in pq.read_table(a.morphology).to_pylist():
         morph[(r["surah"], r["ayah"])][r["word_index"]].append(r)
-    trans = {(r["surah"], r["ayah"]): r for r in pq.read_table(a.translation).to_pylist()}
+    trans = {(r["surah"], r["ayah"]): r for r in pq.read_table(a.names).to_pylist()}
+
+    rowwad, itani = read_rowwad(a.rowwad), read_itani(a.itani)
+    if not (set(rowwad) == set(itani) == set(trans)): raise SystemExit("a translation has missing or extra verses")
 
     words, n = h["words"], len(h["words"])
     before, after = collections.defaultdict(str), collections.defaultdict(str)
@@ -65,7 +80,8 @@ def main():
         `meaning` TEXT NOT NULL, `revelation` TEXT NOT NULL, `ayah_count` INTEGER NOT NULL,
         `start_page` INTEGER NOT NULL, `has_basmalah` INTEGER NOT NULL, PRIMARY KEY(`id`));
       CREATE TABLE `ayah` (`id` INTEGER NOT NULL, `surah` INTEGER NOT NULL, `number` INTEGER NOT NULL,
-        `page` INTEGER NOT NULL, `juz` INTEGER NOT NULL, `translation` TEXT NOT NULL, PRIMARY KEY(`id`));
+        `page` INTEGER NOT NULL, `juz` INTEGER NOT NULL, `rowwad` TEXT NOT NULL,
+        `rowwad_notes` TEXT NOT NULL, `itani` TEXT NOT NULL, PRIMARY KEY(`id`));
       CREATE TABLE `lemma` (`id` INTEGER NOT NULL, `text` TEXT NOT NULL, `root` TEXT NOT NULL,
         `meaning` TEXT NOT NULL, `frequency` INTEGER NOT NULL, PRIMARY KEY(`id`));
       CREATE TABLE `word` (`id` INTEGER NOT NULL, `surah` INTEGER NOT NULL, `ayah` INTEGER NOT NULL,
@@ -88,7 +104,7 @@ def main():
         for name, src in (("gloss", gloss), ("morphology", morph)):
             if set(src[key]) != used or len(mapping) != e - b:
                 raise SystemExit(f"{name} does not line up at {key}: {len(src[key])} vs {e - b}")
-        ayahs.append((gid, s, num, unit("page_starts", b), unit("juz_starts", b), trans[key]["text"].strip()))
+        ayahs.append((gid, s, num, unit("page_starts", b), unit("juz_starts", b), *rowwad[key], itani[key]))
         for i, src in enumerate(mapping):
             pos = b + i
             g = " ".join(gloss[key][p][0] for p in src)
@@ -111,7 +127,7 @@ def main():
         db.execute("INSERT INTO lemma VALUES (?,?,?,?,?)", (i, text, root, meaning, len(items)))
     for r in rows: r[9] = ids[r[9]]
     db.executemany("INSERT INTO word VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", rows)
-    db.executemany("INSERT INTO ayah VALUES (?,?,?,?,?,?)", ayahs)
+    db.executemany("INSERT INTO ayah VALUES (?,?,?,?,?,?,?,?)", ayahs)
     for x in h["surahs"]:
         t = trans[(x["number"], 1)]
         db.execute("INSERT INTO surah VALUES (?,?,?,?,?,?,?,?)",
@@ -124,11 +140,12 @@ def main():
       CREATE INDEX `index_word_surah_ayah` ON `word` (`surah`, `ayah`);
       CREATE INDEX `index_word_page` ON `word` (`page`);
       CREATE INDEX `index_word_lemma_id` ON `word` (`lemma_id`);
-      PRAGMA user_version=1;
+      PRAGMA user_version=2;
     """)
     db.commit(); db.execute("VACUUM")
     q = lambda sql: db.execute(sql).fetchone()[0]
     assert q("SELECT COUNT(*) FROM surah") == 114 and q("SELECT COUNT(*) FROM ayah") == 6236
+    assert q("SELECT COUNT(*) FROM ayah WHERE rowwad = '' OR itani = ''") == 0
     assert q("SELECT COUNT(DISTINCT page) FROM word") == 604 and q("SELECT COUNT(*) FROM word") == n
     print("words", n, "base words", len(ids), "bytes", os.path.getsize(a.out))
 

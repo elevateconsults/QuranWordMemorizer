@@ -17,10 +17,12 @@ private val Context.appStore: DataStore<Preferences> by preferencesDataStore(nam
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 enum class ReaderMode { ARABIC, BOTH, TRANSLATION }
+enum class Translation(val label: String) { ROWWAD("Rowwad"), ITANI("Itani") }
 
 data class AppSettings(
     val theme: ThemeMode = ThemeMode.SYSTEM,
     val readerMode: ReaderMode = ReaderMode.ARABIC,
+    val translation: Translation = Translation.ROWWAD,
     val arabicSize: Int = 28,
     val lastPage: Int = 1,
     val goalType: GoalType = GoalType.MINUTES,
@@ -41,6 +43,7 @@ class AppPreferences(private val context: Context) {
     private object K {
         val THEME = stringPreferencesKey("theme")
         val MODE = stringPreferencesKey("reader_mode")
+        val TRANSLATION = stringPreferencesKey("translation")
         val SIZE = intPreferencesKey("arabic_size")
         val LAST_PAGE = intPreferencesKey("last_page")
         val GOAL_TYPE = stringPreferencesKey("goal_type")
@@ -64,6 +67,7 @@ class AppPreferences(private val context: Context) {
         AppSettings(
             theme = p[K.THEME].toEnum(d.theme),
             readerMode = p[K.MODE].toEnum(d.readerMode),
+            translation = p[K.TRANSLATION].toEnum(d.translation),
             arabicSize = p[K.SIZE] ?: d.arabicSize,
             lastPage = p[K.LAST_PAGE] ?: d.lastPage,
             goalType = p[K.GOAL_TYPE].toEnum(d.goalType),
@@ -92,6 +96,7 @@ class AppPreferences(private val context: Context) {
 
     suspend fun setTheme(mode: ThemeMode) = context.appStore.edit { it[K.THEME] = mode.name }
     suspend fun setReaderMode(mode: ReaderMode) = context.appStore.edit { it[K.MODE] = mode.name }
+    suspend fun setTranslation(translation: Translation) = context.appStore.edit { it[K.TRANSLATION] = translation.name }
     suspend fun setArabicSize(size: Int) = context.appStore.edit { it[K.SIZE] = size.coerceIn(20, 44) }
     suspend fun setLastPage(page: Int) = context.appStore.edit { it[K.LAST_PAGE] = page }
     suspend fun setNewWordsPerDay(count: Int) = context.appStore.edit { it[K.NEW_WORDS] = count.coerceIn(1, 20) }

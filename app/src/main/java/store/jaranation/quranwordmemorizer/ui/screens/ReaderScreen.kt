@@ -1,6 +1,7 @@
 package store.jaranation.quranwordmemorizer.ui.screens
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -37,6 +38,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -48,9 +50,11 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -58,6 +62,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.launch
 import store.jaranation.quranwordmemorizer.data.preferences.ReaderMode
+import store.jaranation.quranwordmemorizer.data.preferences.Translation
 import store.jaranation.quranwordmemorizer.data.quran.QuranDatabase
 import store.jaranation.quranwordmemorizer.data.quran.QuranWord
 import store.jaranation.quranwordmemorizer.ui.components.ArabicText
@@ -110,6 +115,18 @@ fun ReaderScreen(startPage: Int, onBack: () -> Unit, viewModel: ReaderViewModel 
                     FilterChip(s.readerMode == mode, { viewModel.setMode(mode) }, { Text(label) })
                 }
             }
+            if (s.readerMode != ReaderMode.ARABIC) {
+                Row(
+                    Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Translation by", style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Translation.entries.forEach { t ->
+                        FilterChip(s.translation == t, { viewModel.setTranslation(t) }, { Text(t.label) })
+                    }
+                }
+            }
             // Like a printed mushaf, the next page is to the left.
             HorizontalPager(pager, Modifier.fillMaxSize(), reverseLayout = true) { index ->
                 val sections by produceState<List<PageSection>>(emptyList(), index) { value = viewModel.page(index + 1) }
@@ -117,7 +134,7 @@ fun ReaderScreen(startPage: Int, onBack: () -> Unit, viewModel: ReaderViewModel 
                 LaunchedEffect(scroll.value) { viewModel.touch() }
                 Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 20.dp, vertical = 8.dp)) {
                     sections.forEach { section ->
-                        Section(section, s.readerMode, s.arabicSize) { word ->
+                        Section(section, s.readerMode, s.translation, s.arabicSize) { word ->
                             viewModel.touch()
                             scope.launch { detail = viewModel.detail(word) }
                         }
@@ -141,7 +158,9 @@ fun ReaderScreen(startPage: Int, onBack: () -> Unit, viewModel: ReaderViewModel 
 }
 
 @Composable
-private fun Section(section: PageSection, mode: ReaderMode, size: Int, onWord: (QuranWord) -> Unit) {
+private fun Section(
+    section: PageSection, mode: ReaderMode, translation: Translation, size: Int, onWord: (QuranWord) -> Unit
+) {
     val first = section.verses.first()
     if (first.startsSurah) Column(
         Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally
@@ -157,18 +176,46 @@ private fun Section(section: PageSection, mode: ReaderMode, size: Int, onWord: (
         ReaderMode.ARABIC -> VerseText(section.verses, size, onWord)
         ReaderMode.BOTH -> section.verses.forEach { v ->
             VerseText(listOf(v), size, onWord)
-            Translation(v)
+            TranslatedVerse(v, translation)
         }
-        ReaderMode.TRANSLATION -> section.verses.forEach { Translation(it) }
+        ReaderMode.TRANSLATION -> section.verses.forEach { TranslatedVerse(it, translation) }
     }
 }
 
+private val NOTE_NUMBER = Regex("""\[(\d+)]""")
+
+/** The verse in English. Rowwad's small numbers are footnotes: tapping the verse opens and closes them. */
 @Composable
-private fun Translation(verse: Verse) {
-    Text(
-        "${verse.ayah.number}. ${verse.ayah.translation}",
-        Modifier.padding(top = 4.dp, bottom = 16.dp), style = MaterialTheme.typography.bodyLarge
-    )
+private fun TranslatedVerse(verse: Verse, translation: Translation) {
+    val rowwad = translation == Translation.ROWWAD
+    val notes = if (rowwad) verse.ayah.rowwadNotes else ""
+    var open by rememberSaveable(verse.ayah.id, translation) { mutableStateOf(false) }
+    val numbers = MaterialTheme.colorScheme.primary
+    val text = remember(verse, translation, numbers) {
+        buildAnnotatedString {
+            append("${verse.ayah.number}. ")
+            val source = if (rowwad) verse.ayah.rowwad else verse.ayah.itani
+            var from = 0
+            if (rowwad) NOTE_NUMBER.findAll(source).forEach { note ->
+                append(source.substring(from, note.range.first))
+                withStyle(SpanStyle(numbers, fontSize = 0.7.em, baselineShift = BaselineShift.Superscript)) {
+                    append(note.groupValues[1])
+                }
+                from = note.range.last + 1
+            }
+            append(source.substring(from))
+        }
+    }
+    val tap = if (notes.isEmpty()) Modifier else {
+        Modifier.clickable(onClickLabel = if (open) "Hide notes" else "Show notes") { open = !open }
+    }
+    Column(Modifier.fillMaxWidth().then(tap).padding(top = 4.dp, bottom = 16.dp)) {
+        Text(text, style = MaterialTheme.typography.bodyLarge)
+        if (open) Text(
+            notes.replace(NOTE_NUMBER, "$1."), Modifier.padding(start = 16.dp, top = 8.dp),
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
 }
 
 /** The text of some verses, and which characters belong to which word. */

@@ -16,6 +16,7 @@ import kotlinx.coroutines.launch
 import store.jaranation.quranwordmemorizer.data.preferences.AppPreferences
 import store.jaranation.quranwordmemorizer.data.preferences.AppSettings
 import store.jaranation.quranwordmemorizer.data.preferences.ReaderMode
+import store.jaranation.quranwordmemorizer.data.preferences.Translation
 import store.jaranation.quranwordmemorizer.data.quran.Ayah
 import store.jaranation.quranwordmemorizer.data.quran.Lemma
 import store.jaranation.quranwordmemorizer.data.quran.QuranDatabase
@@ -105,6 +106,7 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun setMode(mode: ReaderMode) { viewModelScope.launch { preferences.setReaderMode(mode) } }
+    fun setTranslation(translation: Translation) { viewModelScope.launch { preferences.setTranslation(translation) } }
     fun resize(by: Int) {
         viewModelScope.launch { settings.value?.let { preferences.setArabicSize(it.arabicSize + by) } }
     }

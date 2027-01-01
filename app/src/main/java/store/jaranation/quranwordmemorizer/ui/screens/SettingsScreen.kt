@@ -16,11 +16,13 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -93,10 +95,18 @@ fun SettingsScreen(
             SectionCard {
                 Text("About the text", style = MaterialTheme.typography.titleLarge)
                 Text("Quran text and font: King Fahd Glorious Quran Printing Complex. Page and word positions: " +
-                    "Quran.ws. Translation: Marmaduke Pickthall, 1930. Base words and roots: Quranic Arabic Corpus " +
+                    "Quran.ws. Base words and roots: Quranic Arabic Corpus " +
                     "by Kais Dukes, corpus.quran.com. English word meanings: the word-by-word package published " +
                     "by kmaslesa; its original source isn't stated.",
                     style = MaterialTheme.typography.bodyMedium)
+                Text("Translation by Rowwad Translation Center, published by QuranEnc.com, version 1.0.22. If you " +
+                    "notice a mistake in it, please tell QuranEnc.com.", style = MaterialTheme.typography.bodyMedium)
+                Text("Translation by Talal Itani, ClearQuran.com (CC BY-ND 4.0).", style = MaterialTheme.typography.bodyMedium)
+                val links = LocalUriHandler.current
+                Row {
+                    TextButton(onClick = { links.openUri("https://quranenc.com/en/browse/english_rwwad") }) { Text("QuranEnc.com") }
+                    TextButton(onClick = { links.openUri("https://clearquran.com") }) { Text("ClearQuran.com") }
+                }
             }
         }
     }

@@ -2,9 +2,10 @@
 
 An offline Android app for reading the Quran every day and understanding its words. New words stick by coming back often.
 
-## Version 1.1 (this version)
+## Version 1.2 (this version)
 
-- **Read**: all 604 pages; Arabic, Arabic with translation, or translation only. Tap a word for its meaning, base word
+- **Read**: all 604 pages; Arabic, Arabic with translation, or translation only. English by
+  Rowwad (with footnotes) or Itani. Tap a word for its meaning, base word
   and root. Bookmarks, text size, continue where you stopped.
 - **Reading goals**: minutes a day with gentle steps up, pages a day, or finish the Quran in a set number of days.
 - **Learn**: recall practice with no options; missed words return until known, then come back after 1, 3, 7, 14, 30, 60,

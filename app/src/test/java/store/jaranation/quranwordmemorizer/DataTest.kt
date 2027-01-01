@@ -99,7 +99,14 @@ class DataTest {
             val ayahs = dao.ayahsOnPage(page)
             assertEquals("page $page", onPage.map { it.surah to it.ayah }.distinct(), ayahs.map { it.surah to it.number })
             assertTrue(onPage.all { it.id > previous && it.text.isNotBlank() && it.meaning.isNotBlank() })
-            assertTrue(ayahs.all { it.translation.isNotBlank() })
+            assertTrue(ayahs.all { it.rowwad.isNotBlank() && it.itani.isNotBlank() })
+            // Every footnote number in the verse has its note, and no note is left over.
+            val number = Regex("""\[(\d+)]""")
+            ayahs.forEach { a ->
+                val used = number.findAll(a.rowwad).map { it.groupValues[1] }.toSet()
+                val given = a.rowwadNotes.lines().mapNotNull { number.matchAt(it, 0)?.groupValues?.get(1) }.toSet()
+                assertEquals("${a.surah}:${a.number}", used, given)
+            }
             previous = onPage.last().id
             total += onPage.size
         }
@@ -107,6 +114,18 @@ class DataTest {
         assertEquals(listOf("In (the) name", "(of) Allah", "the Most Gracious", "the Most Merciful"),
             dao.wordsOnPage(1).filter { it.ayah == 1 }.map { it.meaning })
         assertEquals(582, dao.juzStartPage(30))
+    }
+
+    @Test fun phonesWithTheOldQuranFileGetTheNewOne() = runBlocking<Unit> {
+        val file = context.getDatabasePath("quran.db").apply { parentFile!!.mkdirs(); delete() }
+        android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(file, null).use {
+            it.execSQL("CREATE TABLE ayah (id INTEGER NOT NULL PRIMARY KEY, translation TEXT NOT NULL)")
+            it.version = 1
+        }
+        val updated = QuranDatabase.build(context)
+        assertEquals("In the name of Allah, the Most Compassionate, the Most Merciful.",
+            updated.dao().ayahsOnPage(1).first().rowwad)
+        updated.close()
     }
 
     @Test fun upgradeKeepsTheUsersWords() {
