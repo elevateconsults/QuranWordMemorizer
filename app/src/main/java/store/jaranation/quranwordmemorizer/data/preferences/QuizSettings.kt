@@ -1,8 +1,8 @@
 package store.jaranation.quranwordmemorizer.data.preferences
 
-/** Where reminder questions come from. [key] is what is stored on the phone. */
+/** Where word reminders come from. [key] is what is stored on the phone. */
 enum class QuizSource(val key: String) {
-    PRACTICE("practice"), STARTER("quranic"), USER("user"), BOTH("both"), SELECTED("selected");
+    PRACTICE("practice"), CORE("core");
 
     companion object {
         fun from(key: String?) = entries.firstOrNull { it.key == key } ?: PRACTICE
@@ -11,17 +11,21 @@ enum class QuizSource(val key: String) {
 
 data class QuizSettings(
     val isNotificationEnabled: Boolean = true,
-    val notificationFrequency: Int = 60, // minutes
+    val notificationFrequency: Int = 10, // minutes
     val quizSource: QuizSource = QuizSource.PRACTICE,
     val startTime: Int = 8, // 24-hour format
     val endTime: Int = 22, // 24-hour format
-    val selectedWordIds: Set<Int> = emptySet(),
-    val quizDuration: Int = 7, // days to quiz on selected words
-    val selectedUntilDay: Long = Long.MAX_VALUE
+    val versesEnabled: Boolean = true,
+    val verseFrequency: Int = 30, // minutes
+    val versesAtOnce: Int = 2,
+    /** The next verse of the chapter goal to practise. */
+    val nextVerse: Int = 0,
+    /** Switched off for a while from the notification. */
+    val paused: Boolean = false,
+    /** How many questions were waiting when reminders were paused. */
+    val hiddenQuestions: Int = 0,
+    /** When word reminders last ran, in epoch milliseconds. */
+    val lastReminderAt: Long = 0
 ) {
-    /** Selected words are for a limited number of days, then reminders return to normal practice. */
-    fun activeSource(today: Long): QuizSource =
-        if (quizSource == QuizSource.SELECTED && (today > selectedUntilDay || selectedWordIds.isEmpty())) {
-            QuizSource.PRACTICE
-        } else quizSource
+    val anyReminders get() = isNotificationEnabled || versesEnabled
 }

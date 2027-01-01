@@ -19,4 +19,18 @@ data class ActiveHours(val start: Int, val end: Int) {
         if (!opening.isAfter(next)) opening = opening.plusDays(1)
         return Duration.between(now, opening)
     }
+
+    /** How many reminders fell due after [last], up to [now], inside the window. At most [limit]. */
+    fun dueBetween(last: LocalDateTime, now: LocalDateTime, intervalMinutes: Long, limit: Int): Int {
+        var time = now
+        var count = 0
+        // Counts back from now, so a long gap doesn't need walking through from its start.
+        while (count < limit && !time.minusMinutes(intervalMinutes).isBefore(last.minusSeconds(30)) &&
+            time.isAfter(now.minusDays(1))
+        ) {
+            if (contains(time)) count++
+            time = time.minusMinutes(intervalMinutes)
+        }
+        return count
+    }
 }

@@ -12,8 +12,8 @@ android {
         applicationId = "store.jaranation.quranwordmemorizer"
         minSdk = 24
         targetSdk = 34
-        versionCode = 3
-        versionName = "1.2"
+        versionCode = 4
+        versionName = "1.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -106,7 +106,6 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.7.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.7.0")
     
-    implementation("com.google.code.gson:gson:2.10.1")
     
     // WorkManager
     implementation("androidx.work:work-runtime-ktx:2.9.0")

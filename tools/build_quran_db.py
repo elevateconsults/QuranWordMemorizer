@@ -7,6 +7,7 @@ Inputs (pass their paths; see docs/DATA_SOURCES.md for where each comes from):
   --morphology  morphology-ar parquet, --names en-pickthall parquet (used only for the English surah names)
                                 from Hugging Face quranlab/quran
   --rowwad      english_rwwad csv from quranenc.com, --itani clearquran-allah-edition.txt from clearquran.com
+  --core        tools/core_words.tsv, the meanings written for this app
 Requires pyarrow. Any verse that does not line up word for word stops the build.
 """
 import argparse, bisect, collections, csv, io, json, os, re, sqlite3, unicodedata
@@ -42,9 +43,20 @@ def read_itani(path):
     lines = (l.split("|", 2) for l in open(path, encoding="utf-8-sig") if re.match(r"\d+\|\d+\|", l))
     return {(int(s), int(n)): text.strip() for s, n, text in lines}
 
+ALEFS = re.compile("[\u0627\u0623\u0625\u0622\u0671\u0621\u0624\u0626]")
+
+def search_key(text):
+    """One spelling for the Quran's script and everyday Arabic. SearchKey.kt must do exactly the same."""
+    s = unicodedata.normalize("NFKC", text)
+    s = re.sub("\u0648\u0670", "", s)                       # waw standing for a long a, as in salah
+    s = re.sub("\u0649\u0670(?=[\u0621-\u064a\u0671])", "", s)  # the same with ya, inside a word
+    s = "".join(c for c in s if "\u0621" <= c <= "\u063a" or "\u0641" <= c <= "\u064a" or c == "\u0671")
+    s = ALEFS.sub("", s).replace("\u0649", "\u064a").replace("\u0629", "\u0647")
+    return re.sub("([\u0644\u0648\u064a])\\1", r"\1", s)
+
 def main():
     ap = argparse.ArgumentParser()
-    for a in ("text", "gloss", "morphology", "names", "rowwad", "itani", "out"):
+    for a in ("text", "gloss", "morphology", "names", "rowwad", "itani", "core", "out"):
         ap.add_argument("--" + a, required=True)
     a = ap.parse_args()
 
@@ -88,6 +100,8 @@ def main():
         `position` INTEGER NOT NULL, `text` TEXT NOT NULL, `before_mark` TEXT NOT NULL, `after_mark` TEXT NOT NULL,
         `meaning` TEXT NOT NULL, `transliteration` TEXT NOT NULL, `lemma_id` INTEGER NOT NULL,
         `page` INTEGER NOT NULL, `line` INTEGER NOT NULL, `source_position` INTEGER NOT NULL, PRIMARY KEY(`id`));
+      CREATE TABLE `search_form` (`search_key` TEXT NOT NULL, `lemma_id` INTEGER NOT NULL, `word_id` INTEGER NOT NULL,
+        `count` INTEGER NOT NULL, PRIMARY KEY(`search_key`, `lemma_id`));
     """)
 
     starts = h["ayah_starts"]; ends = starts[1:] + [n]
@@ -125,7 +139,21 @@ def main():
         meaning = collections.Counter(bare_meaning(g) for _, g in items).most_common(1)[0][0]
         text, root = (lk[0], " ".join(lk[1])) if lk[0] else (items[0][0], "")
         db.execute("INSERT INTO lemma VALUES (?,?,?,?,?)", (i, text, root, meaning, len(items)))
+    core = [l.rstrip("\n").split("\t") for l in open(a.core, encoding="utf-8") if not l.startswith("#")]
+    for rank, corpus_text, shown, meaning in core:
+        if db.execute("SELECT text FROM lemma WHERE id = ?", (rank,)).fetchone()[0] != corpus_text:
+            raise SystemExit(f"core word {rank} is not {corpus_text}")
+        db.execute("UPDATE lemma SET text = ?, meaning = ? WHERE id = ?", (shown or corpus_text, meaning, rank))
     for r in rows: r[9] = ids[r[9]]
+    forms = collections.defaultdict(list)
+    for r in rows: forms[(search_key(r[4]), r[9])].append(r[0])
+    for lemma_id, text in db.execute("SELECT id, text FROM lemma").fetchall():
+        key = (search_key(text), lemma_id)
+        if key not in forms: forms[key].append(None)
+    first = {}
+    for r in rows: first.setdefault(r[9], r[0])
+    db.executemany("INSERT INTO search_form VALUES (?,?,?,?)",
+                   [(k, l, v[0] or first[l], len(v)) for (k, l), v in forms.items() if k])
     db.executemany("INSERT INTO word VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", rows)
     db.executemany("INSERT INTO ayah VALUES (?,?,?,?,?,?,?,?)", ayahs)
     for x in h["surahs"]:
@@ -140,7 +168,7 @@ def main():
       CREATE INDEX `index_word_surah_ayah` ON `word` (`surah`, `ayah`);
       CREATE INDEX `index_word_page` ON `word` (`page`);
       CREATE INDEX `index_word_lemma_id` ON `word` (`lemma_id`);
-      PRAGMA user_version=2;
+      PRAGMA user_version=3;
     """)
     db.commit(); db.execute("VACUUM")
     q = lambda sql: db.execute(sql).fetchone()[0]

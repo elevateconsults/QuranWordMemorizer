@@ -1,120 +1,129 @@
 package store.jaranation.quranwordmemorizer.ui.screens
 
-import androidx.compose.foundation.layout.*
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import store.jaranation.quranwordmemorizer.data.preferences.QuizSource
+import store.jaranation.quranwordmemorizer.ui.components.ArabicText
+import store.jaranation.quranwordmemorizer.ui.components.GroupLabel
+import store.jaranation.quranwordmemorizer.ui.components.Hairline
+import store.jaranation.quranwordmemorizer.ui.components.Message
+import store.jaranation.quranwordmemorizer.ui.components.OptionButton
+import store.jaranation.quranwordmemorizer.ui.components.OptionState
+import store.jaranation.quranwordmemorizer.ui.components.PrimaryButton
+import store.jaranation.quranwordmemorizer.ui.components.RowGroup
+import store.jaranation.quranwordmemorizer.ui.components.SoftButton
+import store.jaranation.quranwordmemorizer.ui.components.SubPage
+import store.jaranation.quranwordmemorizer.ui.components.SubPageBody
+import store.jaranation.quranwordmemorizer.ui.viewmodels.QuizState
 import store.jaranation.quranwordmemorizer.ui.viewmodels.QuizViewModel
 
-@OptIn(ExperimentalMaterial3Api::class)
+internal fun optionState(option: String, answer: String, picked: String?) = when {
+    picked == null -> OptionState.OPEN
+    option == answer -> OptionState.RIGHT
+    option == picked -> OptionState.WRONG
+    else -> OptionState.OTHER
+}
+
+/** Shown after a wrong answer, so the right one is read before moving on. */
 @Composable
-fun QuizScreen(
-    onNavigateBack: () -> Unit,
-    viewModel: QuizViewModel = viewModel()
-) {
-    val quizState by viewModel.quizState.collectAsState()
+internal fun ContinueBar(visible: Boolean, onContinue: () -> Unit) {
+    if (visible) Box(Modifier.navigationBarsPadding().padding(18.dp)) {
+        PrimaryButton("Continue", icon = Icons.Rounded.ArrowForward, onClick = onContinue)
+    }
+}
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Quiz") },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                }
-            )
-        }
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            // Score display
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant
-                )
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly
-                ) {
-                    Text("Correct: ${quizState.correctAnswers}")
-                    Text("Total: ${quizState.totalAttempts}")
-                }
-            }
-
-            // Current word display
-            quizState.currentWord?.let { word ->
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer
-                    )
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = word.arabicWord,
-                            style = MaterialTheme.typography.headlineLarge,
-                            textAlign = TextAlign.Center
-                        )
-                        if (quizState.isAnswered) {
-                            Text(
-                                text = word.englishMeaning,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = if (quizState.isCorrect) 
-                                    MaterialTheme.colorScheme.primary 
-                                else 
-                                    MaterialTheme.colorScheme.error
-                            )
-                            word.transliteration?.let {
-                                Text(
-                                    text = it,
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Answer buttons
-            if (!quizState.isAnswered) {
-                quizState.options.forEach { option ->
-                    Button(
-                        onClick = { viewModel.checkAnswer(option) },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(option)
-                    }
-                }
-            } else {
-                Button(
-                    onClick = { viewModel.nextQuestion() },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Next Word")
+@Composable
+fun QuizScreen(source: QuizSource, onBack: () -> Unit, viewModel: QuizViewModel = viewModel()) {
+    val s by viewModel.state.collectAsStateWithLifecycle()
+    LaunchedEffect(source) { viewModel.start(source) }
+    SubPage("Quick quiz", onBack, bottomBar = {
+        ContinueBar(s.picked != null && s.picked != s.question?.correctAnswer) { viewModel.next() }
+    }) { padding ->
+        SubPageBody(padding) {
+            when {
+                s.loading -> Unit
+                s.question == null -> QuizSummary(s, { viewModel.start(source, again = true) }, onBack)
+                else -> {
+                    SessionProgress(s.index, s.total)
+                    AnimatedContent(
+                        s, contentKey = { it.index },
+                        transitionSpec = { slideInHorizontally { it / 3 } + fadeIn() togetherWith fadeOut() }, label = "question"
+                    ) { shown -> Question(shown, viewModel::answer) }
                 }
             }
         }
     }
-} 
+}
+
+@Composable
+private fun Question(s: QuizState, onAnswer: (String) -> Unit) {
+    val q = s.question
+    if (q != null) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(
+            Modifier.fillMaxWidth().defaultMinSize(minHeight = 210.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
+        ) {
+            Text(if (q.arabicToEnglish) "What does this mean?" else "Which is the Arabic word?",
+                style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (q.arabicToEnglish) ArabicText(q.card.arabic, size = 72.sp)
+            else Text(q.card.meaning, Modifier.padding(top = 24.dp), style = MaterialTheme.typography.displaySmall, textAlign = TextAlign.Center)
+        }
+        q.options.forEach { o -> OptionButton(o, !q.arabicToEnglish, optionState(o, q.correctAnswer, s.picked)) { onAnswer(o) } }
+    }
+}
+
+@Composable
+private fun QuizSummary(s: QuizState, onAgain: () -> Unit, onBack: () -> Unit) {
+    Message(
+        Icons.Rounded.EmojiEvents, "${s.correct} of ${s.total} correct",
+        if (s.missed.isEmpty()) "Every one right." else "The words you missed will come up again soon."
+    )
+    if (s.missed.isNotEmpty()) {
+        GroupLabel("Look at these again")
+        MeaningList(s.missed.map { it.arabic to it.meaning })
+    }
+    PrimaryButton("Another 10", icon = Icons.Rounded.Replay, onClick = onAgain)
+    SoftButton("Done", Modifier.fillMaxWidth(), onClick = onBack)
+}
+
+/** Arabic words with their meanings. */
+@Composable
+internal fun MeaningList(words: List<Pair<String, String>>) = RowGroup {
+    words.forEachIndexed { i, (arabic, meaning) ->
+        if (i > 0) Hairline()
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Text(meaning, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            ArabicText(arabic, size = 32.sp)
+        }
+    }
+}

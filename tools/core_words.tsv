@@ -1,0 +1,335 @@
+# The 333 most frequent base words (75% of all words in the Quran) with meanings written for this app.
+# rank, base word in the corpus, word shown (blank = same), meaning
+1	مِن		from, of
+2	اللَّه		Allah
+3	ما		what, that which; not
+4	فِي		in
+5	لا		no, not
+6	إِنّ		indeed
+7	قالَ		he said
+8	الَّذِي		the one who
+9	عَلَى		on, upon
+10	كانَ		he was
+11	ذا		this, that
+12	رَبّ		Lord
+13	مَن		who, whoever
+14	إِلَى		to, towards
+15	إِن		if
+16	إِلّا		except
+17	أَن		that, to
+18	آمَنَ		he believed
+19	يَوْم		day
+20	عَن		from, about
+21	أَرْض		earth, land
+22	إِذا		when
+23	قَد		already, certainly
+24	قَوْم		people, nation
+25	آيَة		sign, verse
+26	عَلِمَ		he knew
+27	لَهُمۡ	لَهُمْ	for them
+28	أَنّ		that
+29	كُلّ		all, every
+30	لَم		did not
+31	جَعَلَ		he made, placed
+32	ثُمّ		then, afterwards
+33	لَكُمُ	لَكُمْ	for you (all)
+34	رَسُول		messenger
+35	بِهِۦ	بِهِ	with it, in it
+36	عَذاب		punishment
+37	سَماء		sky, heaven
+38	نَفْس		soul, self
+39	كَفَرَ		he disbelieved
+40	شَىْء		thing
+41	أَو		or
+42	جاءَ		he came
+43	عَمِلَ		he did, worked
+44	لَهُۥ	لَهُ	for him
+45	آتَى		he gave
+46	رَأَى		he saw
+47	بَيْن		between
+48	هُوَ	هُوَ	he, it
+49	أَتَى		he came, brought
+50	هُمۡ	هُمْ	they
+51	كِتاب		book, scripture
+52	حَقّ		truth, right
+53	قَبْل		before
+54	ناس		mankind, people
+55	إِذ		when (in the past)
+56	شاءَ		he willed
+57	أَيّ		which, whichever
+58	بَعْد		after
+59	مُؤْمِن		believer
+60	لَو		if (only)
+61	عِند		at, with, near
+62	خَلَقَ		he created
+63	أَنزَلَ		he sent down
+64	خَيْر		good, better
+65	سَبِيل		way, path
+66	كَذَّبَ		he denied, called a lie
+67	وَهُوَ	وَهُوَ	and he
+68	دَعا		he called, prayed
+69	أَمْر		matter, command
+70	اتَّقَى		he was mindful of Allah
+71	لَمّا		when; not yet
+72	مَع		with, together with
+73	عَلِيم		all-knowing
+74	بَعْض		some, part of
+75	ذُو		owner of, possessor of
+76	كافِر		disbeliever
+77	آخِر		last, the Hereafter
+78	إِلٰه		god
+79	جَنَّة		garden, Paradise
+80	غَيْر		other than, not
+81	نار		fire
+82	دُون		besides, other than
+83	هَدَى		he guided
+84	حَتَّى		until
+85	أَرادَ		he wanted
+86	أَم		or (in a question)
+87	وَهُمۡ	وَهُمْ	and they
+88	اتَّبَعَ		he followed
+89	مُوسَى		Musa (Moses)
+90	قَلْب		heart
+91	عَبْد		servant, slave
+92	أَرْسَلَ		he sent
+93	ظالِم		wrongdoer
+94	لَعَلّ		perhaps, so that
+95	أَخَذَ		he took
+96	أَهْل		people of, family
+97	بَل		rather, but no
+98	اتَّخَذَ		he took for himself
+99	عَبَدَ		he worshipped
+100	يَد		hand
+101	مُبِين		clear, evident
+102	رَحِيم		most merciful
+103	دُنْيا		world, this life
+104	رَحْمَة		mercy
+105	ظَلَمَ		he wronged
+106	عَظِيم		great, mighty
+107	سَأَلَ		he asked
+108	وَجَدَ		he found
+109	أَجْر		reward, wage
+110	عِلْم		knowledge
+111	لَن		never, will not
+112	عَزِيز		almighty, mighty
+113	أَخْرَجَ		he brought out
+114	حَكِيم		all-wise
+115	أَكَلَ		he ate
+116	هَل		is...? does...?
+117	دِين		religion, judgement
+118	قَوْل		word, saying
+119	غَفُور		most forgiving
+120	لَيْسَ		is not
+121	شَيْطان		devil, Satan
+122	فَعَلَ		he did
+123	مَثَل		example, likeness
+124	مَلَك		angel
+125	نَظَرَ		he looked
+126	مال		wealth
+127	وَلِيّ		protector, ally
+128	هُدًى		guidance
+129	ذَكَرَ		he remembered, mentioned
+130	فَضْل		bounty, favour
+131	لَيْل		night
+132	لَنَآ	لَنَا	for us
+133	خافَ		he feared
+134	صَلاة		prayer
+135	قَتَلَ		he killed
+136	كَيْف		how
+137	أَوَّل		first
+138	أَكْثَر		most, more
+139	بُنَىّ	بَنِي	children of
+140	بِهَآ	بِهَا	with it (feminine), in it
+141	رَجَعَ		he returned
+142	أَصْحاب		companions
+143	تَوَلَّى		he turned away; took as ally
+144	سَمِعَ		he heard
+145	أَمَرَ		he commanded
+146	جَهَنَّم		Hell
+147	أَنتُمۡ	أَنْتُمْ	you (all)
+148	حَياة		life
+149	دَخَلَ		he entered
+150	ذِكْر		remembrance, reminder
+151	زَوْج		spouse, pair, kind
+152	أَخ		brother
+153	لَوْلا		if not for, why not
+154	مِثْل		like, similar to
+155	نَبِيّ		prophet
+156	أَحَد		one, anyone
+157	خالِد		staying forever
+158	صالِح		righteous
+159	فِرْعَوْن		Firaun (Pharaoh)
+160	جَزَى		he rewarded, repaid
+161	عالَم	عالَم	world, all creation
+162	أَطاعَ		he obeyed
+163	أَلِيم		painful
+164	أَوْحَى		he revealed, inspired
+165	وَجْه		face
+166	لَكَ		for you (one)
+167	أَشْرَكَ		he made partners with Allah
+168	أَلْقَى		he threw
+169	إِنسان		human being
+170	بَيِّنَة		clear proof
+171	عَمَل		deed, work
+172	آخَر		another, other
+173	قَلِيل		little, few
+174	قُرْءان		the Quran
+175	قِيامَة		Resurrection
+176	وَعَدَ		he promised
+177	إِبْراهِيم		Ibrahim (Abraham)
+178	أَنفَقَ		he spent, gave in charity
+179	نَحۡنُ	نَحْنُ	we
+180	بَيْت		house
+181	غَفَرَ		he forgave
+182	لٰكِن		but
+183	لٰكِنّ		but, however
+184	يَمِين		right hand, oath
+185	آباء		fathers, forefathers
+186	أَحْبَبْ	أَحَبَّ	he loved
+187	أَصابَ		it struck, befell
+188	أَضَلَّ		he led astray
+189	أُمَّة		nation, community
+190	لِي		for me
+191	ابْن		son
+192	تابَ		he repented
+193	كَثِير		many, much
+194	ماء		water
+195	صالِحَة		good deed
+196	كَسَبَ		he earned
+197	نَزَّلَ		he sent down (in stages)
+198	تَلَى		he recited
+199	رَزَقَ		he provided for
+200	صادِق		truthful
+201	قَضَى		he decreed, judged
+202	نَصَرَ		he helped
+203	نِساء		women
+204	سَيِّئَة		bad deed
+205	صَبَرَ		he was patient
+206	نَذِير		warner
+207	جَرَيْ	جَرَى	it flowed
+208	رَحْمٰن		the Most Gracious
+209	عَيْن		eye, spring
+210	قَرْيَة		town
+211	نَهار		daytime
+212	شَدِيد		severe, strong
+213	شَهِيد		witness
+214	مَسَّ		it touched
+215	وَلَد		child, son
+216	أَنتَ		you (one)
+217	أَمّا		as for
+218	رِزْق		provision
+219	ضَرَبَ		he struck; set out (an example)
+220	أَقامَ		he established
+221	قاتَلَ		he fought
+222	نَهَر		river
+223	جَمِيع		all together
+224	خَرَجَ		he went out
+225	ضَلَّ		he went astray
+226	أَجَل		fixed term
+227	بَعَثَ		he raised up, sent
+228	خَلْق		creation
+229	مُجْرِم		criminal
+230	أَحْيا		he gave life
+231	أَهْلَكَ		he destroyed
+232	بَصِير		all-seeing
+233	تَحْت		under, beneath
+234	تَذَكَّرَ		he took a lesson, remembered
+235	افْتَرَى		he invented (a lie)
+236	سُوء		evil, harm
+237	عَدُوّ		enemy
+238	مَوْت		death
+239	نِعْمَة		blessing, favour
+240	أَنَا۠	أَنَا	I
+241	أَعْلَم		knows best
+242	زادَ		he increased
+243	عَقَلُ	عَقَلَ	he understood, used reason
+244	غَيْب		the unseen
+245	كَتَبَ		he wrote, decreed
+246	مُتَّقي	مُتَّقِي	one mindful of Allah
+247	وَعْد		promise
+248	بَصَر		sight, eyesight
+249	دار		home, dwelling
+250	ساعَة		hour, the Hour
+251	مُلْك		kingdom, dominion
+252	هِيَ		she, it
+253	سَمِيع		all-hearing
+254	ظَنَّ		he thought, supposed
+255	أَب		father
+256	شَكَرَ		he was thankful
+257	نَبَّأَ		he informed
+258	إِيمان		faith
+259	حَكَمَ		he judged
+260	خَبِير		all-aware
+261	صِراط		path
+262	قَدِير		all-powerful
+263	يَذَرَ	يَذَرُ	he leaves, lets be
+264	وَأَنتُمۡ	وَأَنْتُمْ	and you (all)
+265	أَنذَرَ		he warned
+266	حَسِبَ		he thought, assumed
+267	شَهِدَ		he witnessed, testified
+268	صَدْر		chest, breast
+269	مَلَكَتْ	مَلَكَ	he owned, possessed
+270	مُشْرِك		one who makes partners with Allah
+271	نادَى		he called out
+272	وَلَهُمۡ	وَلَهُمْ	and for them
+273	إِسْرائِيل		Israel
+274	حَمْد		praise
+275	نُوح		Nuh (Noah)
+276	نُور		light
+277	أُدْخِلَ	أَدْخَلَ	he admitted, let in
+278	اسْتَطاعَ		he was able
+279	جَزاء		repayment, reward
+280	سَبَّحَ		he glorified
+281	سَلام		peace
+282	سَوْف		soon, will
+283	كَلِمَة		word
+284	بِهِمۡ	بِهِمْ	with them
+285	فَهُمۡ	فَهُمْ	so they
+286	لَهَا		for her, for it
+287	بَحْر		sea
+288	حَمَلَ		he carried
+289	سُبْحان		glory be (to Allah)
+290	عَذَّبَ		he punished
+291	عَلَّمَ		he taught
+292	فَوْق		above, over
+293	أَرَيْ	أَرَى	he showed
+294	اسْتَغْفَرَ		he asked forgiveness
+295	اسْتَكْبَرَ		he was arrogant
+296	اهْتَدَى		he was guided
+297	بَلَغَ		he reached
+298	بِئْسَ		how bad!
+299	تَرَكَ		he left
+300	تَوَكَّلْ	تَوَكَّلَ	he put his trust
+301	خَشِيَ		he feared, was in awe
+302	شَرِيك		partner
+303	كَبِير		big, great
+304	وَيْل		woe!
+305	أَلا		surely! beware!
+306	إِذْن		permission
+307	اسْم		name
+308	جَبَل		mountain
+309	حَرَّمَ		he forbade
+310	حِساب		account, reckoning
+311	ماتَ		he died
+312	مُسْلِم		Muslim, one who submits
+313	بُشِّرَ	بَشَّرَ	he gave good news
+314	رَضِيَ		he was pleased
+315	ضَلال		error, going astray
+316	مَعْرُوف		kindness, what is right
+317	مَيِّت		dead
+318	مُحْسِن		one who does good
+319	بَشَر		human, mortal
+320	حَشَرَ		he gathered
+321	ذَنب		sin
+322	سُلْطان		authority, proof
+323	صَدَّ		he turned (others) away
+324	فاسِق		openly disobedient
+325	كُفْر		disbelief
+326	مُسْتَقِيم		straight
+327	نَجَّى		he saved
+328	يَحْزُن	حَزِنَ	he was sad
+329	أَحْسَن		better, best
+330	ذاقُ	ذاقَ	he tasted
+331	رَدَّ		he returned, sent back
+332	بِكُمُ	بِكُمْ	with you (all)
+333	إِثْم		sin, guilt

@@ -5,9 +5,7 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
-import androidx.room.withTransaction
 import androidx.sqlite.db.SupportSQLiteDatabase
-import store.jaranation.quranwordmemorizer.util.JsonParser
 
 /** Everything that belongs to the user. Never add a destructive fallback here: it would erase their words. */
 @Database(
@@ -16,18 +14,7 @@ import store.jaranation.quranwordmemorizer.util.JsonParser
     exportSchema = true
 )
 abstract class WordDatabase : RoomDatabase() {
-    abstract fun wordDao(): WordDao
     abstract fun progressDao(): ProgressDao
-
-    /** Loads the starter words once. Callers wait for it, so the first quiz is never blank. */
-    suspend fun ensureStarterWords(context: Context) {
-        if (wordDao().getQuranicWordsCount() > 0) return
-        val words = JsonParser(context.applicationContext).loadQuranicWords()
-            .distinctBy { it.arabicWord.trim() to it.englishMeaning.trim().lowercase() }
-        withTransaction {
-            if (wordDao().getQuranicWordsCount() == 0) wordDao().insertAll(words)
-        }
-    }
 
     companion object {
         private val CREATE_PROGRESS = listOf(

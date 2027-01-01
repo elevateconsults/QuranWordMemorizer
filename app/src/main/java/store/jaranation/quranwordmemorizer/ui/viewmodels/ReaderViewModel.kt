@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import store.jaranation.quranwordmemorizer.data.local.ReviewCard
 import store.jaranation.quranwordmemorizer.data.preferences.AppPreferences
 import store.jaranation.quranwordmemorizer.data.preferences.AppSettings
 import store.jaranation.quranwordmemorizer.data.preferences.ReaderMode
@@ -30,7 +31,9 @@ data class Verse(val ayah: Ayah, val words: List<QuranWord>) {
     val startsSurah: Boolean get() = ayah.number == 1
 }
 data class PageSection(val surah: Surah, val verses: List<Verse>, val basmalah: String?)
-data class WordDetail(val word: QuranWord, val lemma: Lemma, val reference: String, val learning: Boolean)
+data class WordDetail(val word: QuranWord, val lemma: Lemma, val reference: String, val card: ReviewCard?) {
+    val status get() = statusOf(card)
+}
 
 class ReaderViewModel(application: Application) : AndroidViewModel(application) {
     private val preferences = AppPreferences(application)
@@ -70,10 +73,12 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
     suspend fun detail(word: QuranWord) = WordDetail(
         word, quran.lemma(word.lemmaId),
         "${surahs[word.surah]?.name ?: quran.surah(word.surah).name} ${word.surah}:${word.ayah}",
-        study.isLearning(word.lemmaId)
+        study.card(StudyRepository.lemmaKey(word.lemmaId))
     )
 
     suspend fun learn(word: QuranWord) { study.addWord(word) }
+    suspend fun markKnown(d: WordDetail) { study.markKnown(d.lemma.id, d.word) }
+    suspend fun remove(d: WordDetail) { study.remove(StudyRepository.lemmaKey(d.lemma.id)) }
 
     fun showPage(page: Int) {
         tracker.show(page)

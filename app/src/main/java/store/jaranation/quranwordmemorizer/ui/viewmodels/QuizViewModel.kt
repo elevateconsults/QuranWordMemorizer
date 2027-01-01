@@ -3,83 +3,71 @@ package store.jaranation.quranwordmemorizer.ui.viewmodels
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import store.jaranation.quranwordmemorizer.data.local.Word
-import store.jaranation.quranwordmemorizer.data.local.WordDatabase
-import store.jaranation.quranwordmemorizer.data.repository.WordRepository
+import store.jaranation.quranwordmemorizer.data.local.ReviewCard
+import store.jaranation.quranwordmemorizer.data.preferences.QuizSource
+import store.jaranation.quranwordmemorizer.learn.StudyRepository
 import store.jaranation.quranwordmemorizer.quiz.QuizManager
+import store.jaranation.quranwordmemorizer.quiz.QuizQuestion
 
 data class QuizState(
-    val currentWord: Word? = null,
-    val options: List<String> = emptyList(),
-    val isAnswered: Boolean = false,
-    val isCorrect: Boolean = false,
-    val correctAnswers: Int = 0,
-    val totalAttempts: Int = 0
+    val question: QuizQuestion? = null,
+    val picked: String? = null,
+    val index: Int = 0,
+    val total: Int = 0,
+    val correct: Int = 0,
+    val missed: List<ReviewCard> = emptyList(),
+    val loading: Boolean = true
 )
 
+/** Ten quick multiple choice questions in both directions. */
 class QuizViewModel(application: Application) : AndroidViewModel(application) {
-    private val repository = WordDatabase.getDatabase(application).let { WordRepository(it.wordDao(), it.progressDao()) }
-    private val words = mutableListOf<Word>()
-    
-    private val _quizState = MutableStateFlow(QuizState())
-    val quizState: StateFlow<QuizState> = _quizState.asStateFlow()
-    
-    init {
-        loadWords()
-    }
-    
-    private fun loadWords() {
+    private val study = StudyRepository.create(application)
+    private var questions: List<QuizQuestion> = emptyList()
+    private var source = QuizSource.PRACTICE
+    private val _state = MutableStateFlow(QuizState())
+    val state: StateFlow<QuizState> = _state.asStateFlow()
+
+    fun start(from: QuizSource, again: Boolean = false) {
+        if (questions.isNotEmpty() && !again) return // the screen was only rebuilt
+        source = from
+        _state.value = QuizState()
         viewModelScope.launch {
-            try {
-                WordDatabase.getDatabase(getApplication()).ensureStarterWords(getApplication())
-                words.clear()
-                words.addAll(repository.allWords.first())
-                if (words.isNotEmpty()) {
-                    nextQuestion()
-                }
-            } catch (e: Exception) {
-                // Handle error
+            questions = QuizManager.create(getApplication()).questions(source, QUESTIONS)
+            _state.value = QuizState(questions.firstOrNull(), total = questions.size, loading = false)
+        }
+    }
+
+    fun answer(option: String) {
+        val s = _state.value
+        val q = s.question ?: return
+        if (s.picked != null) return
+        val right = option == q.correctAnswer
+        _state.value = s.copy(
+            picked = option, correct = s.correct + if (right) 1 else 0, missed = if (right) s.missed else s.missed + q.card
+        )
+        viewModelScope.launch {
+            study.recordNotificationAnswer(q.card.key, right, q.introduces)
+            if (right) {
+                delay(AFTER_CORRECT)
+                next(s.index)
             }
         }
     }
-    
-    fun checkAnswer(selectedAnswer: String) {
-        val currentState = _quizState.value
-        val isCorrect = currentState.currentWord?.englishMeaning == selectedAnswer
-        
-        _quizState.value = currentState.copy(
-            isAnswered = true,
-            isCorrect = isCorrect,
-            correctAnswers = currentState.correctAnswers + if (isCorrect) 1 else 0,
-            totalAttempts = currentState.totalAttempts + 1
-        )
+
+    /** Moves on from question [from], once. */
+    fun next(from: Int = _state.value.index) {
+        val s = _state.value
+        if (s.index != from || s.picked == null) return
+        _state.value = s.copy(question = questions.getOrNull(s.index + 1), picked = null, index = s.index + 1)
     }
-    
-    fun nextQuestion() {
-        if (words.isEmpty()) {
-            return
-        }
-        
-        val currentWord = words.random()
-        val wrongOptions = words
-            .filter { it != currentWord }
-            .map { it.englishMeaning }
-            .distinctBy(QuizManager::normalise)
-            .filter { QuizManager.normalise(it) != QuizManager.normalise(currentWord.englishMeaning) }
-            .shuffled()
-            .take(3)
-        
-        val options = (wrongOptions + currentWord.englishMeaning).shuffled()
-        
-        _quizState.value = _quizState.value.copy(
-            currentWord = currentWord,
-            options = options,
-            isAnswered = false
-        )
+
+    companion object {
+        const val QUESTIONS = 10
+        const val AFTER_CORRECT = 700L
     }
-} 
+}

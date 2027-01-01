@@ -28,6 +28,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.isEnabled
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -37,9 +40,12 @@ import org.junit.rules.ExternalResource
 import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import store.jaranation.quranwordmemorizer.data.local.WordDatabase
 import store.jaranation.quranwordmemorizer.data.preferences.AppPreferences
+import store.jaranation.quranwordmemorizer.data.preferences.NewWords
+import store.jaranation.quranwordmemorizer.data.preferences.QuizPreferences
 import store.jaranation.quranwordmemorizer.data.preferences.ReaderMode
 import store.jaranation.quranwordmemorizer.data.preferences.ThemeMode
 import store.jaranation.quranwordmemorizer.data.preferences.Translation
@@ -61,9 +67,15 @@ class AppTest {
             // Settings outlive a single test, so put them back to a fresh install's.
             runBlocking {
                 withContext(Dispatchers.IO) { WordDatabase.getDatabase(app).clearAllTables() }
+                QuizPreferences(app).apply {
+                    updatePaused(false)
+                    updateNextVerse(1)
+                    updateVersesAtOnce(2)
+                }
                 AppPreferences(app).apply {
                     setMinutesGoal(10)
-                    setChapter(1, 1, 7, 7)
+                    setChapter(93, 1, 11, 7)
+                    setNewWordsFrom(NewWords.CORE)
                     setNewWordsPerDay(5)
                     setTheme(ThemeMode.SYSTEM)
                     setReaderMode(ReaderMode.ARABIC)
@@ -74,7 +86,13 @@ class AppTest {
         }
     }).around(compose)
 
-    private fun waitFor(text: String) = compose.waitUntilAtLeastOneExists(hasText(text, substring = true), 20_000)
+    /** Waits while moving the phone's clock on, which otherwise stands still and freezes short pauses in the app. */
+    private fun until(check: () -> Boolean) = compose.waitUntil(20_000) {
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(50, java.util.concurrent.TimeUnit.MILLISECONDS)
+        check()
+    }
+    private fun waitFor(text: String) =
+        until { compose.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty() }
     private fun tap(text: String) = compose.onNodeWithText(text).performClick()
     private fun shot(name: String) {
         compose.waitForIdle()
@@ -84,26 +102,27 @@ class AppTest {
     @Before fun ready() = waitFor("Read the Quran")
 
     @Test fun practiceBringsMissedWordsBack() {
-        shot("today")
         waitFor("5 new")
+        shot("today")
         compose.onNodeWithText("Start practice").performScrollTo().performClick()
-        waitFor("Show meaning")
+        waitFor("Say what it means")
         shot("recall-question")
-        tap("Show meaning")
-        waitFor("In (the) name")
+        tap("Check")
+        waitFor("from, of")
         shot("recall-answer")
         tap("Missed it")
-        repeat(3) { tap("Show meaning"); tap("Knew it") }
-        tap("Show meaning")
-        waitFor("In (the) name")
-        tap("Knew it")
-        tap("Show meaning")
-        tap("Knew it")
+        repeat(5) { // four others and the missed one, in both directions
+            waitFor("then check.")
+            if (it == 0) shot("recall-english")
+            tap("Check")
+            waitFor("Knew it")
+            tap("Knew it")
+        }
         waitFor("You knew 4 of 5 the first time")
         tap("Done")
         waitFor("All done for today")
         tap("Progress")
-        waitFor("5 still learning")
+        waitFor("Day streak")
         shot("progress")
     }
 
@@ -115,16 +134,16 @@ class AppTest {
         waitFor("Page 1")
         waitFor("The Opening")
         shot("reader-fatihah")
-        tap("With translation")
+        tap("Both")
         waitFor("All praise is due to Allah")
         compose.onNodeWithText("All praise is due to Allah", substring = true).performClick()
         waitFor("God\u2019s unique name")
         shot("reader-both")
         tap("Itani")
         waitFor("Praise be to Allah, Lord of the Worlds.")
-        tap("Translation")
+        tap("English")
         waitFor("Guide us to the straight path.")
-        compose.waitUntil(20_000) { // no Arabic verses left
+        until { // no Arabic verses left
             compose.onAllNodes(hasText("\u0661", substring = true)).fetchSemanticsNodes().isEmpty()
         }
         shot("reader-itani")
@@ -132,7 +151,7 @@ class AppTest {
         waitFor("All praise is due to Allah")
         tap("Arabic")
         compose.onNodeWithContentDescription("Bookmark this page").performClick()
-        compose.waitUntilAtLeastOneExists(androidx.compose.ui.test.hasContentDescription("Remove bookmark"), 10_000)
+        compose.waitUntilAtLeastOneExists(hasContentDescription("Remove bookmark"), 10_000)
         compose.onNodeWithContentDescription("Back").performClick()
         tap("Bookmarks")
         waitFor("Page 1")
@@ -151,15 +170,16 @@ class AppTest {
     }
 
     @Test fun tappingAWordExplainsItAndReadingIsCounted() {
-        tap("Continue at page 1")
+        tap("Continue page 1")
         waitFor("\u0661") // the marker of verse 1
         compose.onNode(hasText("\u0661", substring = true)).performTouchInput { click(Offset(width - 30f, 70f)) }
         waitFor("In (the) name")
         waitFor("Base word")
+        shot("word-sheet")
         tap("Add to my practice")
         waitFor("In your practice")
         androidx.test.espresso.Espresso.pressBack()
-        compose.waitUntil(20_000) { compose.onAllNodesWithText("Base word").fetchSemanticsNodes().isEmpty() }
+        until { compose.onAllNodesWithText("Base word").fetchSemanticsNodes().isEmpty() }
 
         compose.onRoot().performTouchInput { swipeRight() } // like turning a printed mushaf's page
         waitFor("Page 2")
@@ -170,8 +190,8 @@ class AppTest {
             Thread.sleep(20)
         }
         compose.onNodeWithContentDescription("Back").performClick()
-        waitFor("Continue at page 2")
-        compose.waitUntil(20_000) { runBlocking { progress.readingDays().first().singleOrNull()?.pages ?: 0 } >= 1 }
+        waitFor("Continue page 2")
+        until { runBlocking { progress.readingDays().first().singleOrNull()?.pages ?: 0 } >= 1 }
         val day = runBlocking { progress.readingDays().first().single() }
         assertTrue("${day.seconds}s", day.seconds in 20..120)
         assertEquals(1, runBlocking { progress.cards().first() }.size)
@@ -181,10 +201,11 @@ class AppTest {
         tap("Goal")
         waitFor("Finish the whole Quran")
         shot("goal")
-        compose.onNodeWithText("30 days · 21 pages").performScrollTo().performClick()
+        compose.onNodeWithText("30 days, 21 a day").performScrollTo().performClick()
         waitFor("0 of 604 pages read")
         compose.onNodeWithContentDescription("Back").performClick()
         waitFor("of 21")
+        tap("Learn")
         compose.onNodeWithText("Change chapter or pace").performScrollTo().performClick()
         waitFor("Choose another surah")
         tap("Choose another surah")
@@ -194,33 +215,122 @@ class AppTest {
         tap("Al-Mulk")
         waitFor("To verse")
         shot("chapter")
-        compose.onNodeWithText("Save chapter").performScrollTo().performClick()
+        tap("Save")
         waitFor("Al-Mulk, verses 1 to 30")
     }
 
-    @Test fun learnAndSettingsOpen() {
+    @Test fun aVerseIsPractisedWordByWord() {
+        compose.onNodeWithText("Go word by word").performScrollTo().performClick()
+        waitFor("By the morning brightness")
+        shot("verse")
+        tap("By the morning brightness")
+        // The options are locked for a moment while the answer shows.
+        compose.waitForIdle()
+        until { compose.onAllNodes(hasText("1 of 4")).fetchSemanticsNodes().isNotEmpty() }
+        until { compose.onAllNodes(hasText("And the night") and hasClickAction() and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(hasText("And the night") and hasClickAction()).performClick()
+        until { compose.onAllNodes(hasText("when") and hasClickAction() and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        // A wrong answer waits for "Continue".
+        compose.onAllNodes(hasClickAction() and isEnabled() and !hasText("when") and hasAnyText())[0].performClick()
+        waitFor("Continue")
+        shot("verse-wrong")
+        tap("Continue")
+        until { compose.onAllNodes(hasText("it covers with darkness") and hasClickAction() and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(hasText("it covers with darkness") and hasClickAction()).performClick()
+        waitFor("3 of 4 correct")
+        shot("verse-summary")
+        compose.onNodeWithText("Add these to my practice").performScrollTo().performClick()
+        waitFor("Added to your practice")
+        compose.onNodeWithText("Next verses").performScrollTo().performClick()
+        waitFor("Ad-Duha 3 to 4")
+    }
+
+    private fun hasAnyText() = SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.Text)
+
+    @Test fun wordsAreFoundSavedAndQuizzed() {
         tap("Learn")
-        waitFor("Word bank")
-        compose.onNodeWithText("Word bank").performScrollTo().performClick()
-        waitFor("All Words")
-        waitFor("Source: quranic")
-        shot("wordbank")
-        compose.onNodeWithContentDescription("Back").performClick()
-        compose.onNodeWithText("Quick quiz").performScrollTo().performClick()
-        waitFor("Correct: 0")
-        compose.waitUntil(20_000) { compose.onAllNodes(hasClickAction()).fetchSemanticsNodes().size == 5 } // back + 4 answers
+        waitFor("The core 333")
+        shot("learn")
+        compose.onNodeWithText("See the words").performScrollTo().performClick()
+        waitFor("Quiz me on all 333")
+        waitFor("from, of")
+        shot("words")
+        compose.onNodeWithText("Arabic or English").performTextInput("الضحى")
+        waitFor("daylight")
+        shot("words-search")
+        compose.onNode(hasContentDescription("Add", substring = true)).performClick()
+        waitFor("Up next")
+        compose.onNodeWithContentDescription("Clear").performClick()
+        waitFor("My words (1)")
+        tap("My words (1)")
+        waitFor("Up next")
+        compose.onNodeWithText("daylight", substring = true).performClick()
+        waitFor("Practise this verse")
+        shot("words-sheet")
+        androidx.test.espresso.Espresso.pressBack()
+        until { compose.onAllNodesWithText("Practise this verse").fetchSemanticsNodes().isEmpty() }
+        tap("Core 333")
+        tap("Quiz me on all 333")
+        waitFor("0 of 10")
         shot("quiz")
-        compose.onNodeWithContentDescription("Back").performClick()
-        tap("Today")
+        repeat(10) { n ->
+            waitFor("$n of 10")
+            until { compose.onAllNodes(hasClickAction() and isEnabled() and hasAnyText()).fetchSemanticsNodes().size == 3 }
+            compose.onAllNodes(hasClickAction() and isEnabled() and hasAnyText())[0].performClick()
+            until {
+                compose.onAllNodes(hasText("Continue")).fetchSemanticsNodes().isNotEmpty() ||
+                    compose.onAllNodes(hasText("$n of 10")).fetchSemanticsNodes().isEmpty()
+            }
+            if (compose.onAllNodes(hasText("Continue")).fetchSemanticsNodes().isNotEmpty()) {
+                if (n == 0) shot("quiz-wrong")
+                tap("Continue")
+            }
+        }
+        waitFor("of 10 correct")
+        shot("quiz-summary")
+    }
+
+    @Test fun textFromAnotherAppIsLookedUp() {
+        compose.activityRule.scenario.onActivity {
+            it.startActivity(android.content.Intent(it, MainActivity::class.java))
+            org.robolectric.util.ReflectionHelpers.callInstanceMethod<Unit>(
+                it, "onNewIntent", org.robolectric.util.ReflectionHelpers.ClassParameter.from(
+                    android.content.Intent::class.java,
+                    android.content.Intent(android.content.Intent.ACTION_PROCESS_TEXT).putExtra(android.content.Intent.EXTRA_PROCESS_TEXT, "وَٱلَّيْلِ إِذَا سَجَىٰ")
+                )
+            )
+        }
+        waitFor("Add all 3 to my practice")
+        shot("words-pasted")
+        tap("Add all 3 to my practice")
+        until { compose.onAllNodesWithText("Up next").fetchSemanticsNodes().size == 3 }
+    }
+
+    @Test fun settingsAndDarkMode() {
         compose.onNodeWithContentDescription("Settings").performClick()
-        waitFor("Word reminders")
-        compose.onNodeWithText("ClearQuran.com").performScrollTo()
+        waitFor("Word questions")
+        shot("settings")
+        compose.onNodeWithText("Choose the chapter").performScrollTo()
+        shot("settings-2")
+        compose.onNodeWithText("ClearQuran").performScrollTo()
         shot("credits")
-        compose.onNodeWithText("Dark").performScrollTo()
-        tap("Dark")
+        compose.onNodeWithText("Dark").performScrollTo().performClick()
         shot("settings-dark")
+        compose.onNodeWithContentDescription("All reminders").performClick()
+        waitFor("Paused. Nothing will pop up.")
+        compose.onNodeWithContentDescription("All reminders").performClick()
         compose.onNodeWithContentDescription("Back").performClick()
         waitFor("Read the Quran")
         shot("today-dark")
+        compose.onNodeWithText("Change how often").performScrollTo()
+        shot("today-dark-2")
+        tap("Learn")
+        waitFor("The core 333")
+        shot("learn-dark")
+        compose.onNodeWithText("Change chapter or pace").performScrollTo()
+        shot("learn-dark-2")
+        compose.onNodeWithText("Verse practice").performScrollTo().performClick()
+        waitFor("By the morning brightness")
+        shot("verse-dark")
     }
 }

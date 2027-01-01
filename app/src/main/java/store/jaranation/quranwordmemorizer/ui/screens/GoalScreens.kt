@@ -2,23 +2,27 @@ package store.jaranation.quranwordmemorizer.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AddCircle
+import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,51 +32,48 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import store.jaranation.quranwordmemorizer.data.preferences.NewWords
 import store.jaranation.quranwordmemorizer.data.quran.QuranDatabase
 import store.jaranation.quranwordmemorizer.reading.GoalType
 import store.jaranation.quranwordmemorizer.reading.ReadingPlan
-import store.jaranation.quranwordmemorizer.ui.components.SectionCard
+import store.jaranation.quranwordmemorizer.ui.components.Accent
+import store.jaranation.quranwordmemorizer.ui.components.AppCard
+import store.jaranation.quranwordmemorizer.ui.components.CardHeader
+import store.jaranation.quranwordmemorizer.ui.components.Choices
+import store.jaranation.quranwordmemorizer.ui.components.PrimaryButton
+import store.jaranation.quranwordmemorizer.ui.components.SearchField
+import store.jaranation.quranwordmemorizer.ui.components.Segmented
+import store.jaranation.quranwordmemorizer.ui.components.SoftButton
 import store.jaranation.quranwordmemorizer.ui.components.SubPage
+import store.jaranation.quranwordmemorizer.ui.components.SubPageBody
+import store.jaranation.quranwordmemorizer.ui.viewmodels.Overview
 import store.jaranation.quranwordmemorizer.ui.viewmodels.OverviewViewModel
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun Choices(options: List<Int>, selected: Int?, label: (Int) -> String, onSelect: (Int) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        options.forEach { FilterChip(it == selected, { onSelect(it) }, { Text(label(it)) }) }
-    }
-}
 
 @Composable
 fun ReadingGoalScreen(viewModel: OverviewViewModel, onBack: () -> Unit) {
     val overview by viewModel.overview.collectAsStateWithLifecycle()
     SubPage("Reading goal", onBack) { padding ->
-        val s = overview?.settings ?: return@SubPage
-        Column(
-            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            SectionCard {
-                Text("Minutes a day", style = MaterialTheme.typography.titleLarge)
-                Text("Start small. Once you've kept it up for a week, the app will offer the next step.")
-                Choices(listOf(5, 10, 15, 20, 30, 45, 60), s.goalMinutes.takeIf { s.goalType == GoalType.MINUTES },
-                    { "$it" }, viewModel::setMinutes)
+        val s = overview?.settings
+        if (s != null) SubPageBody(padding) {
+            AppCard {
+                CardHeader(Icons.Rounded.Schedule, Accent.GREEN, "Minutes a day", "After a good week, the app offers the next step.")
+                Choices(listOf(5, 10, 15, 20, 30, 45, 60), s.goalMinutes.takeIf { s.goalType == GoalType.MINUTES }, { "$it" }, viewModel::setMinutes)
             }
-            SectionCard {
-                Text("Pages a day", style = MaterialTheme.typography.titleLarge)
-                Text("A page counts after you've spent 20 seconds on it.")
-                Choices(listOf(1, 2, 3, 4, 5, 10, 20), s.goalPages.takeIf { s.goalType == GoalType.PAGES },
-                    { "$it" }, viewModel::setPages)
+            AppCard {
+                CardHeader(Icons.Rounded.AutoStories, Accent.GOLD, "Pages a day", "A page counts after 20 seconds on it.")
+                Choices(listOf(1, 2, 3, 4, 5, 10, 20), s.goalPages.takeIf { s.goalType == GoalType.PAGES }, { "$it" }, viewModel::setPages)
             }
-            SectionCard {
-                Text("Finish the whole Quran", style = MaterialTheme.typography.titleLarge)
-                Text("Choose how long you want. The daily pages adjust if you fall behind or get ahead. " +
-                    "For Ramadan, choose 30 days on the first day.")
+            AppCard {
+                CardHeader(Icons.Rounded.Flag, Accent.CORAL, "Finish the whole Quran", "For Ramadan, choose 30 days on the first day.")
                 val current = (s.khatmahFinishDay - s.khatmahStartDay + 1).toInt().takeIf { s.goalType == GoalType.FINISH }
                 Choices(listOf(30, 60, 90, 180, 365), current, {
-                    "$it days · ${ReadingPlan.pagesForToday(QuranDatabase.PAGES, 0, 0, it - 1L)} pages"
+                    "$it days, ${ReadingPlan.pagesForToday(QuranDatabase.PAGES, 0, 0, it - 1L)} a day"
                 }, viewModel::startKhatmah)
-                if (current != null) Text("${overview?.khatmahPages} of 604 pages read. Choosing again starts over.")
+                Text(
+                    if (current != null) "${overview?.khatmahPages} of 604 pages read. Choosing again starts over."
+                    else "The daily pages adjust if you fall behind or get ahead.",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }
@@ -81,23 +82,32 @@ fun ReadingGoalScreen(viewModel: OverviewViewModel, onBack: () -> Unit) {
 @Composable
 fun ChapterScreen(viewModel: OverviewViewModel, onBack: () -> Unit) {
     val overview by viewModel.overview.collectAsStateWithLifecycle()
+    overview?.let { ChapterForm(it, viewModel, onBack) }
+}
+
+@Composable
+private fun ChapterForm(o: Overview, viewModel: OverviewViewModel, onBack: () -> Unit) {
     val surahs by viewModel.surahs.collectAsStateWithLifecycle()
-    val o = overview ?: return
     var surahId by rememberSaveable { mutableStateOf(o.settings.chapterSurah) }
     var from by rememberSaveable { mutableStateOf("${o.settings.chapterFrom}") }
     var to by rememberSaveable { mutableStateOf("${o.settings.chapterTo}") }
     var days by rememberSaveable { mutableStateOf(o.settings.chapterDays) }
     var newWords by rememberSaveable { mutableStateOf(o.settings.newWordsPerDay) }
+    var source by rememberSaveable { mutableStateOf(o.settings.newWordsFrom) }
     var choosing by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
 
-    if (choosing) {
-        SubPage("Choose a surah", { choosing = false }) { padding ->
-            Column(Modifier.padding(padding)) {
-                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
-                    placeholder = { Text("Find a surah") }, singleLine = true)
-                LazyColumn {
-                    items(surahs.filter { it.matches(query) }, key = { it.id }) { s ->
+    val surah = surahs.firstOrNull { it.id == surahId }
+    val first = from.toIntOrNull()
+    val last = to.toIntOrNull()
+    val valid = surah != null && first != null && last != null && first in 1..last && last <= surah.ayahCount
+    if (choosing) SubPage("Choose a surah", { choosing = false }) { padding ->
+        Column(Modifier.padding(padding)) {
+            SearchField(query, { query = it }, "Find a surah", Modifier.padding(horizontal = 18.dp, vertical = 8.dp))
+            LazyColumn(contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)) {
+                val shown = surahs.filter { it.matches(query) }
+                itemsIndexed(shown, key = { _, s -> s.id }) { i, s ->
+                    Joined(i, shown.size) {
                         SurahRow(s) {
                             surahId = s.id
                             from = "1"
@@ -108,45 +118,39 @@ fun ChapterScreen(viewModel: OverviewViewModel, onBack: () -> Unit) {
                 }
             }
         }
-        return
-    }
-
-    val surah = surahs.firstOrNull { it.id == surahId }
-    val first = from.toIntOrNull()
-    val last = to.toIntOrNull()
-    val valid = surah != null && first != null && last != null && first in 1..last && last <= surah.ayahCount
-    SubPage("My chapter", onBack) { padding ->
-        Column(
-            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            SectionCard {
-                Text(surah?.name.orEmpty(), style = MaterialTheme.typography.titleLarge)
-                Text("${surah?.meaning} · ${surah?.ayahCount} verses")
-                TextButton(onClick = { choosing = true }) { Text("Choose another surah") }
+    } else SubPage("Chapter and pace", onBack, bottomBar = {
+        PrimaryButton("Save", Modifier.fillMaxWidth().navigationBarsPadding().padding(18.dp), Icons.Rounded.Check, enabled = valid) {
+            viewModel.setNewWords(newWords)
+            viewModel.setNewWordsFrom(source)
+            viewModel.setChapter(surahId, first!!, last!!, days)
+            onBack()
+        }
+    }) { padding ->
+        SubPageBody(padding) {
+            AppCard {
+                CardHeader(Icons.Rounded.Bookmark, Accent.GREEN, surah?.name.orEmpty(),
+                    surah?.let { "${it.meaning}, ${it.ayahCount} verses" }.orEmpty())
+                SoftButton("Choose another surah", Modifier.fillMaxWidth(), Icons.Rounded.SwapHoriz) { choosing = true }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     val number = KeyboardOptions(keyboardType = KeyboardType.Number)
+                    val shape = RoundedCornerShape(16.dp)
                     OutlinedTextField(from, { from = it }, Modifier.weight(1f), label = { Text("From verse") },
-                        keyboardOptions = number, singleLine = true, isError = !valid)
+                        keyboardOptions = number, singleLine = true, isError = !valid, shape = shape)
                     OutlinedTextField(to, { to = it }, Modifier.weight(1f), label = { Text("To verse") },
-                        keyboardOptions = number, singleLine = true, isError = !valid)
+                        keyboardOptions = number, singleLine = true, isError = !valid, shape = shape)
                 }
-                if (!valid) Text("Enter verses between 1 and ${surah?.ayahCount}.", color = MaterialTheme.colorScheme.error)
+                if (!valid && surah != null) Text("Enter verses between 1 and ${surah.ayahCount}.", color = MaterialTheme.colorScheme.error)
             }
-            SectionCard {
-                Text("How long?", style = MaterialTheme.typography.titleLarge)
+            AppCard {
+                CardHeader(Icons.Rounded.CalendarMonth, Accent.CORAL, "How long?", "Your time to learn this chapter")
                 Choices(listOf(7, 14, 30, 60, 90), days, { "$it days" }) { days = it }
             }
-            SectionCard {
-                Text("New words a day", style = MaterialTheme.typography.titleLarge)
-                Text("Five is a good start. New words pause by themselves when reviews pile up.")
-                Choices(listOf(3, 5, 8, 10, 15), newWords, { "$it" }) { newWords = it }
+            AppCard {
+                CardHeader(Icons.Rounded.AddCircle, Accent.GOLD, "New words a day", "They pause by themselves when reviews pile up.")
+                Choices(listOf(3, 5, 10, 15, 20), newWords, { "$it" }) { newWords = it }
+                Text("Take new words from", style = MaterialTheme.typography.titleMedium)
+                Segmented(listOf(NewWords.CORE to "Core ${QuranDatabase.CORE_WORDS}", NewWords.CHAPTER to "My chapter"), source) { source = it }
             }
-            Button(enabled = valid, modifier = Modifier.fillMaxWidth(), onClick = {
-                viewModel.setNewWords(newWords)
-                viewModel.setChapter(surahId, first!!, last!!, days)
-                onBack()
-            }) { Text("Save chapter") }
         }
     }
 }

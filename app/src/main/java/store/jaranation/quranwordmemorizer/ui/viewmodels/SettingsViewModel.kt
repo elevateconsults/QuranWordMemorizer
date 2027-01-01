@@ -10,8 +10,10 @@ import store.jaranation.quranwordmemorizer.data.preferences.QuizPreferences
 import store.jaranation.quranwordmemorizer.data.preferences.QuizSettings
 import store.jaranation.quranwordmemorizer.data.preferences.QuizSource
 import store.jaranation.quranwordmemorizer.notifications.QuizNotificationManager
+import store.jaranation.quranwordmemorizer.notifications.ReminderSwitch
 import store.jaranation.quranwordmemorizer.quiz.QuizManager
 import store.jaranation.quranwordmemorizer.quiz.QuizScheduler
+import store.jaranation.quranwordmemorizer.quiz.VerseWorker
 
 class SettingsViewModel(application: Application) : AndroidViewModel(application) {
     private val preferences = QuizPreferences(application)
@@ -21,20 +23,34 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             block()
             QuizScheduler.reschedule(getApplication())
+            ReminderSwitch.refresh(getApplication())
         }
     }
 
-    fun updateNotificationEnabled(enabled: Boolean) = change { preferences.updateNotificationEnabled(enabled) }
-    fun updateNotificationFrequency(minutes: Int) = change { preferences.updateNotificationFrequency(minutes) }
-    fun updateTimeRange(startHour: Int, endHour: Int) = change { preferences.updateTimeRange(startHour, endHour) }
-    fun updateQuizSource(source: QuizSource) { viewModelScope.launch { preferences.updateQuizSource(source) } }
-
-    /** Shows a question now. [onResult] gets false if the chosen source has no words to ask about. */
-    fun sendTestNotification(onResult: (Boolean) -> Unit) {
+    fun setPaused(paused: Boolean) {
         viewModelScope.launch {
-            val question = QuizManager.create(getApplication()).generateQuestion(settings.first())
-            question?.let { QuizNotificationManager(getApplication()).showQuiz(it) }
-            onResult(question != null)
+            if (paused) ReminderSwitch.pause(getApplication()) else ReminderSwitch.resume(getApplication())
         }
+    }
+
+    fun setWordReminders(on: Boolean) = change { preferences.updateNotificationEnabled(on) }
+    fun setWordMinutes(minutes: Int) = change { preferences.updateNotificationFrequency(minutes) }
+    fun setVerseReminders(on: Boolean) = change { preferences.updateVersesEnabled(on) }
+    fun setVerseMinutes(minutes: Int) = change { preferences.updateVerseFrequency(minutes) }
+    fun setVersesAtOnce(count: Int) { viewModelScope.launch { preferences.updateVersesAtOnce(count) } }
+    fun setHours(start: Int, end: Int) = change { preferences.updateTimeRange(start, end) }
+    fun setSource(source: QuizSource) { viewModelScope.launch { preferences.updateQuizSource(source) } }
+
+    fun sendWord() {
+        viewModelScope.launch {
+            val notifications = QuizNotificationManager(getApplication())
+            notifications.showQuizzes(
+                QuizManager.create(getApplication()).questions(settings.first().quizSource, 1, notifications.waitingKeys())
+            )
+        }
+    }
+
+    fun sendVerse() {
+        viewModelScope.launch { VerseWorker.showNext(getApplication()) }
     }
 }

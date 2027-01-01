@@ -4,10 +4,11 @@ import android.content.Context
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import store.jaranation.quranwordmemorizer.data.local.ReviewCard
-import store.jaranation.quranwordmemorizer.data.local.Word
 import store.jaranation.quranwordmemorizer.data.local.WordDatabase
 import store.jaranation.quranwordmemorizer.data.preferences.AppSettings
 import store.jaranation.quranwordmemorizer.data.preferences.AppPreferences
+import store.jaranation.quranwordmemorizer.data.preferences.NewWords
+import store.jaranation.quranwordmemorizer.data.quran.Lemma
 import store.jaranation.quranwordmemorizer.data.quran.QuranDatabase
 import store.jaranation.quranwordmemorizer.data.quran.QuranWord
 import java.time.LocalDate
@@ -40,7 +41,7 @@ class StudyRepository(
 
     suspend fun dueCount(): Int = progress.dueCards(today()).size
 
-    /** Due reviews first, then a few new words: ones the user picked, then the chapter in reading order. */
+    /** Due reviews first, then a few new words: ones the user picked, then the core words or the chapter. */
     suspend fun buildSession(): List<ReviewCard> {
         val due = progress.dueCards(today())
         return due.take(MAX_REVIEWS) + newCards(due.size)
@@ -48,13 +49,45 @@ class StudyRepository(
 
     suspend fun newCount(): Int = newCards(dueCount()).size
 
-    private suspend fun newCards(due: Int): List<ReviewCard> {
+    suspend fun dueCards(): List<ReviewCard> = progress.dueCards(today())
+
+    suspend fun weakest(limit: Int): List<ReviewCard> = progress.weakest(limit)
+
+    suspend fun newCards(due: Int): List<ReviewCard> {
         val settings = preferences.settings.first()
         val allowance = Srs.newWordAllowance(settings.newWordsPerDay, progress.introducedOn(today()), due)
         if (allowance == 0) return emptyList()
         val waiting = progress.waitingCards().take(allowance)
-        return waiting + chapterCards(settings, allowance - waiting.size)
+        val room = allowance - waiting.size
+        if (room <= 0) return waiting
+        val fromFirst = if (settings.newWordsFrom == NewWords.CORE) coreCards(room) else chapterCards(settings, room)
+        // When one list is finished, carry on with the other.
+        val more = when {
+            fromFirst.size == room -> emptyList()
+            settings.newWordsFrom == NewWords.CORE -> chapterCards(settings, room - fromFirst.size)
+            else -> coreCards(room + fromFirst.size).filter { c -> fromFirst.none { it.key == c.key } }.take(room - fromFirst.size)
+        }
+        return waiting + fromFirst + more
     }
+
+    private suspend fun coreCards(limit: Int): List<ReviewCard> {
+        val have = progress.lemmaIdsWithCards().toSet()
+        return dao.coreLemmas().filter { it.id !in have }.take(limit).map { coreCard(it) }
+    }
+
+    suspend fun coreCard(lemma: Lemma): ReviewCard {
+        val word = dao.firstWord(lemma.id)
+        return ReviewCard(
+            key = lemmaKey(lemma.id), lemmaId = lemma.id, arabic = lemma.text, meaning = lemma.meaning,
+            transliteration = "", root = lemma.root, reference = reference(word)
+        )
+    }
+
+    suspend fun allCoreCards(): List<ReviewCard> = dao.coreLemmas().map {
+        progress.card(lemmaKey(it.id)) ?: ReviewCard(lemmaKey(it.id), it.id, it.text, it.meaning, "", it.root, "")
+    }
+
+    private suspend fun reference(word: QuranWord) = "${dao.surah(word.surah).name} ${word.surah}:${word.ayah}"
 
     private suspend fun chapterCards(settings: AppSettings, limit: Int): List<ReviewCard> {
         if (limit <= 0) return emptyList()
@@ -66,15 +99,14 @@ class StudyRepository(
     }
 
     suspend fun cardFor(word: QuranWord): ReviewCard {
-        val surah = dao.surah(word.surah)
         return ReviewCard(
-            key = "lemma:${word.lemmaId}",
+            key = lemmaKey(word.lemmaId),
             lemmaId = word.lemmaId,
             arabic = word.text,
             meaning = word.meaning,
             transliteration = word.transliteration,
             root = dao.lemma(word.lemmaId).root,
-            reference = "${surah.name} ${word.surah}:${word.ayah}"
+            reference = reference(word)
         )
     }
 
@@ -86,14 +118,26 @@ class StudyRepository(
         return true
     }
 
-    suspend fun addBankWord(word: Word): Boolean {
-        val card = bankCard(word)
-        if (progress.card(card.key) != null) return false
-        progress.save(card.copy(introducedDay = today()))
-        return true
+    /** Adds a base word from the core list or from search. */
+    suspend fun addLemma(lemmaId: Int, word: QuranWord) {
+        if (lemmaId > QuranDatabase.CORE_WORDS) {
+            addWord(word)
+        } else if (!isLearning(lemmaId)) {
+            progress.save(coreCard(dao.lemma(lemmaId)).copy(introducedDay = today()))
+        }
     }
 
-    suspend fun isLearning(lemmaId: Int): Boolean = progress.card("lemma:$lemmaId") != null
+    suspend fun markKnown(lemmaId: Int, word: QuranWord) {
+        val card = progress.card(lemmaKey(lemmaId))
+            ?: if (lemmaId > QuranDatabase.CORE_WORDS) cardFor(word) else coreCard(dao.lemma(lemmaId))
+        progress.save(Srs.known(card, today(), now()))
+    }
+
+    suspend fun remove(key: String) = progress.deleteCard(key)
+
+    suspend fun card(key: String): ReviewCard? = progress.card(key)
+
+    suspend fun isLearning(lemmaId: Int): Boolean = progress.card(lemmaKey(lemmaId)) != null
 
     suspend fun record(card: ReviewCard, outcome: RecallSession.Outcome) {
         val stored = progress.card(card.key) ?: card
@@ -105,10 +149,18 @@ class StudyRepository(
         }
     }
 
-    /** An answer given on a notification. Only words already being learned are affected. */
-    suspend fun recordNotificationAnswer(key: String, correct: Boolean) {
-        val card = progress.card(key)?.takeIf { it.reps > 0 } ?: return
-        progress.save(Srs.answer(card, correct, today(), now()))
+    /**
+     * An answer given on a notification. [introduce] is true when the reminder was teaching one of today's new
+     * words; otherwise only words already being learned are affected.
+     */
+    suspend fun recordNotificationAnswer(key: String, correct: Boolean, introduce: Boolean = false) {
+        val card = progress.card(key)?.takeIf { it.reps > 0 }
+        if (card != null) {
+            progress.save(Srs.answer(card, correct, today(), now()))
+        } else if (introduce) {
+            val new = progress.card(key) ?: newCards(0).firstOrNull { it.key == key } ?: return
+            progress.save(if (correct) Srs.introduced(new, today(), now()) else Srs.answer(new, false, today(), now()))
+        }
     }
 
     suspend fun chapterProgress(): ChapterProgress {
@@ -140,17 +192,7 @@ class StudyRepository(
     companion object {
         const val MAX_REVIEWS = 40
 
-        fun bankKey(id: Int) = "bank:$id"
-
-        fun bankCard(word: Word) = ReviewCard(
-            key = bankKey(word.id),
-            lemmaId = null,
-            arabic = word.arabicWord,
-            meaning = word.englishMeaning,
-            transliteration = word.transliteration.orEmpty(),
-            root = word.rootWord.orEmpty(),
-            reference = word.context.orEmpty()
-        )
+        fun lemmaKey(id: Int) = "lemma:$id"
 
         fun create(context: Context) = StudyRepository(
             WordDatabase.getDatabase(context), QuranDatabase.get(context), AppPreferences(context)

@@ -64,6 +64,15 @@ data class QuranWord(
     @ColumnInfo(name = "source_position") val sourcePosition: Int
 )
 
+/** Every spelling of a base word, simplified by [searchKey], with one place it appears. */
+@Entity(tableName = "search_form", primaryKeys = ["search_key", "lemma_id"])
+data class SearchForm(
+    @ColumnInfo(name = "search_key") val searchKey: String,
+    @ColumnInfo(name = "lemma_id") val lemmaId: Int,
+    @ColumnInfo(name = "word_id") val wordId: Int,
+    val count: Int
+)
+
 data class LemmaCount(@ColumnInfo(name = "lemma_id") val lemmaId: Int, val count: Int)
 
 @Dao
@@ -106,18 +115,37 @@ interface QuranDao {
     @Query("SELECT COALESCE(SUM(frequency), 0) FROM lemma WHERE id IN (:ids)")
     suspend fun occurrences(ids: List<Int>): Int
 
-    /** Plausible wrong answers, drawn from common words. */
-    @Query("SELECT * FROM lemma WHERE id <= 800 ORDER BY RANDOM() LIMIT :limit")
-    suspend fun randomCommonLemmas(limit: Int): List<Lemma>
+    /** The most frequent base words, which make up 75% of the Quran. */
+    @Query("SELECT * FROM lemma WHERE id <= ${QuranDatabase.CORE_WORDS} ORDER BY id")
+    suspend fun coreLemmas(): List<Lemma>
+
+    @Query("SELECT * FROM word WHERE lemma_id = :lemmaId ORDER BY id LIMIT 1")
+    suspend fun firstWord(lemmaId: Int): QuranWord
+
+    @Query("SELECT * FROM word WHERE id = :id")
+    suspend fun word(id: Int): QuranWord
+
+    @Query("SELECT * FROM word WHERE surah = :surah AND ayah BETWEEN :from AND :to ORDER BY id")
+    suspend fun wordsInRange(surah: Int, from: Int, to: Int): List<QuranWord>
+
+    @Query("SELECT * FROM search_form WHERE search_key = :key ORDER BY count DESC LIMIT :limit")
+    suspend fun formsFor(key: String, limit: Int): List<SearchForm>
+
+    @Query(
+        "SELECT '' AS search_key, lemma_id, MIN(id) AS word_id, COUNT(*) AS count FROM word " +
+            "WHERE meaning LIKE '%' || :text || '%' GROUP BY lemma_id ORDER BY count DESC LIMIT :limit"
+    )
+    suspend fun formsMeaning(text: String, limit: Int): List<SearchForm>
 }
 
-@Database(entities = [Surah::class, Ayah::class, Lemma::class, QuranWord::class], version = 2, exportSchema = true)
+@Database(entities = [Surah::class, Ayah::class, Lemma::class, QuranWord::class, SearchForm::class], version = 3, exportSchema = true)
 abstract class QuranDatabase : RoomDatabase() {
     abstract fun dao(): QuranDao
 
     companion object {
         const val PAGES = 604
         const val WORDS = 77432
+        const val CORE_WORDS = 333
 
         @Volatile private var instance: QuranDatabase? = null
 

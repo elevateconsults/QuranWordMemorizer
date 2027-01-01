@@ -14,6 +14,10 @@ import store.jaranation.quranwordmemorizer.learn.StudyRepository
 data class RecallState(
     val loading: Boolean = true,
     val card: ReviewCard? = null,
+    /** Half the time the meaning is shown and the Arabic has to be recalled. */
+    val fromEnglish: Boolean = false,
+    /** Counts every card shown, so a word that returns is a new turn. */
+    val turn: Int = 0,
     val revealed: Boolean = false,
     val finished: Int = 0,
     val total: Int = 0,
@@ -23,6 +27,8 @@ data class RecallState(
 
 class RecallViewModel(application: Application) : AndroidViewModel(application) {
     private val study = StudyRepository.create(application)
+    private var asked = 0
+    private val seen = mutableSetOf<String>()
     private var session = RecallSession(emptyList())
     private val _state = MutableStateFlow(RecallState())
     val state: StateFlow<RecallState> = _state.asStateFlow()
@@ -49,8 +55,11 @@ class RecallViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun show() {
         _state.value = RecallState(
-            loading = false, card = session.current, finished = session.finished, total = session.total,
+            loading = false, card = session.current,
+            // A brand new word is first met in Arabic.
+            fromEnglish = session.current?.let { it.reps > 0 || it.key in seen } == true && asked % 2 == 1, turn = asked++, finished = session.finished, total = session.total,
             firstTry = session.firstTryCorrect, missed = session.missedCount
         )
+        session.current?.let { seen += it.key }
     }
 }

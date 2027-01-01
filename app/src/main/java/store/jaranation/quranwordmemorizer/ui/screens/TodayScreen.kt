@@ -2,46 +2,81 @@ package store.jaranation.quranwordmemorizer.ui.screens
 
 import android.Manifest
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.FormatQuote
+import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.NotificationsPaused
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Style
+import androidx.compose.material.icons.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.launch
+import store.jaranation.quranwordmemorizer.data.preferences.QuizSettings
 import store.jaranation.quranwordmemorizer.notifications.QuizNotificationManager
+import store.jaranation.quranwordmemorizer.notifications.ReminderSwitch
 import store.jaranation.quranwordmemorizer.reading.GoalType
-import store.jaranation.quranwordmemorizer.ui.components.SectionCard
+import store.jaranation.quranwordmemorizer.ui.components.Accent
+import store.jaranation.quranwordmemorizer.ui.components.AppCard
+import store.jaranation.quranwordmemorizer.ui.components.ArabicText
+import store.jaranation.quranwordmemorizer.ui.components.CardHeader
+import store.jaranation.quranwordmemorizer.ui.components.HeroCard
+import store.jaranation.quranwordmemorizer.ui.components.PrimaryButton
+import store.jaranation.quranwordmemorizer.ui.components.Ring
+import store.jaranation.quranwordmemorizer.ui.components.RoundButton
+import store.jaranation.quranwordmemorizer.ui.components.SoftButton
 import store.jaranation.quranwordmemorizer.ui.components.TabPage
 import store.jaranation.quranwordmemorizer.ui.components.plural
+import store.jaranation.quranwordmemorizer.ui.theme.HeroGold
+import store.jaranation.quranwordmemorizer.ui.theme.HeroInk
+import store.jaranation.quranwordmemorizer.ui.theme.OnHero
+import store.jaranation.quranwordmemorizer.ui.theme.OnHeroSoft
 import store.jaranation.quranwordmemorizer.ui.viewmodels.Overview
 import store.jaranation.quranwordmemorizer.ui.viewmodels.OverviewViewModel
+import store.jaranation.quranwordmemorizer.ui.viewmodels.SettingsViewModel
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 @Composable
 fun TodayScreen(
@@ -50,135 +85,156 @@ fun TodayScreen(
     onRead: (Int) -> Unit,
     onRecall: () -> Unit,
     onGoal: () -> Unit,
-    onChapter: () -> Unit,
+    onVerses: () -> Unit,
     onSettings: () -> Unit
 ) {
     val overview by viewModel.overview.collectAsStateWithLifecycle()
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refresh() }
+    val date = remember(overview?.today) { LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ENGLISH)) }
     Box(modifier) {
-        TabPage("Today", trailing = {
-            IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, contentDescription = "Settings") }
-        }) {
-            val o = overview ?: return@TabPage
-            ReadingCard(o, onRead, onGoal)
-            o.nextMinutes?.let { next ->
-                SectionCard(color = MaterialTheme.colorScheme.secondaryContainer) {
-                    Text("Ready for a little more?", style = MaterialTheme.typography.titleMedium)
-                    Text("You've kept up ${o.settings.goalMinutes} minutes a day this week. Move up to $next?")
-                    TextButton(onClick = { viewModel.setMinutes(next) }) { Text("Move to $next minutes") }
-                }
-            }
-            WordsCard(o, onRecall)
-            ChapterCard(o, onChapter)
-            ReminderPermissionCard()
+        TabPage("Today", date, trailing = { RoundButton(Icons.Rounded.Settings, "Settings", onClick = onSettings) }) {
+            val o = overview
+            if (o != null) TodayCards(o, viewModel, onRead, onRecall, onGoal, onVerses, onSettings)
         }
     }
 }
 
 @Composable
+private fun TodayCards(
+    o: Overview, viewModel: OverviewViewModel, onRead: (Int) -> Unit, onRecall: () -> Unit, onGoal: () -> Unit,
+    onVerses: () -> Unit, onSettings: () -> Unit
+) {
+    ReminderPermissionCard()
+    ReadingCard(o, onRead, onGoal)
+    val next = o.nextMinutes
+    if (next != null) AppCard {
+        CardHeader(Icons.Rounded.TrendingUp, Accent.GOLD, "Ready for a little more?",
+            "You've kept up ${o.settings.goalMinutes} minutes a day this week.")
+        SoftButton("Move up to $next minutes", Modifier.fillMaxWidth()) { viewModel.setMinutes(next) }
+    }
+    WordsCard(o, onRecall)
+    VerseCard(o, onVerses)
+    RemindersCard(onSettings)
+}
+
+@Composable
 private fun ReadingCard(o: Overview, onRead: (Int) -> Unit, onGoal: () -> Unit) {
-    SectionCard(color = MaterialTheme.colorScheme.primaryContainer) {
+    HeroCard {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-            Box(contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(
-                    progress = o.goal.fraction, modifier = Modifier.size(88.dp), strokeWidth = 8.dp,
-                    trackColor = MaterialTheme.colorScheme.surface
-                )
+            Ring(o.goal.fraction, 112.dp, HeroGold, Color.White.copy(alpha = 0.2f)) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("${o.goal.done}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                    Text("of ${o.goal.target}", style = MaterialTheme.typography.labelMedium)
+                    Text("${o.goal.done}", style = MaterialTheme.typography.headlineLarge)
+                    Text(
+                        "of ${o.goal.target} ${if (o.goal.type == GoalType.MINUTES) "min" else "pages"}",
+                        style = MaterialTheme.typography.labelMedium, color = OnHeroSoft
+                    )
                 }
             }
-            Column(Modifier.weight(1f)) {
-                Text("Read the Quran", style = MaterialTheme.typography.titleLarge)
-                Text(if (o.goal.type == GoalType.MINUTES) "minutes today" else "pages today")
-                Text(
-                    when {
-                        o.streak > 0 -> "${plural(o.streak, "day")} in a row"
-                        o.goal.met -> "Goal met"
-                        else -> "Your streak starts today"
-                    },
-                    style = MaterialTheme.typography.bodyMedium
-                )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Read the Quran", style = MaterialTheme.typography.headlineSmall)
+                Row(
+                    Modifier.background(Color.White.copy(alpha = 0.16f), CircleShape).padding(start = 8.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(Icons.Rounded.LocalFireDepartment, null, Modifier.size(18.dp), tint = HeroGold)
+                    Text(
+                        when {
+                            o.streak > 0 -> "${plural(o.streak, "day")} in a row"
+                            o.goal.met -> "Goal met"
+                            else -> "Start your streak"
+                        }, style = MaterialTheme.typography.labelMedium
+                    )
+                }
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Button(onClick = { onRead(o.settings.lastPage) }) { Text("Continue at page ${o.settings.lastPage}") }
-            TextButton(onClick = onGoal) { Text("Goal") }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            PrimaryButton("Continue page ${o.settings.lastPage}", Modifier.weight(1f), Icons.Rounded.AutoStories,
+                color = Color.White, ink = HeroInk) { onRead(o.settings.lastPage) }
+            SoftButton("Goal", icon = Icons.Rounded.Tune, color = Color.White.copy(alpha = 0.18f), ink = OnHero, onClick = onGoal)
         }
     }
 }
 
 @Composable
 internal fun WordsCard(o: Overview, onRecall: () -> Unit) {
-    SectionCard {
-        val count = o.dueWords + o.newWords
-        Text("Words", style = MaterialTheme.typography.titleLarge)
-        if (count == 0) {
-            Text("All done for today. Your words will return when it's time to recall them.")
-        } else {
-            Text(
-                listOfNotNull(
-                    o.dueWords.takeIf { it > 0 }?.let { "$it to review" },
-                    o.newWords.takeIf { it > 0 }?.let { "$it new" }
-                ).joinToString(" and ")
-            )
-            Button(onClick = onRecall) { Text("Start practice") }
-        }
+    val count = o.dueWords + o.newWords
+    AppCard {
+        CardHeader(
+            Icons.Rounded.Style, Accent.GREEN, "Words",
+            if (count == 0) "All done for today" else listOfNotNull(
+                o.dueWords.takeIf { it > 0 }?.let { "$it to review" }, o.newWords.takeIf { it > 0 }?.let { "$it new" }
+            ).joinToString(" and ")
+        )
+        if (count > 0) PrimaryButton("Start practice", icon = Icons.Rounded.PlayArrow, onClick = onRecall)
     }
 }
 
 @Composable
-internal fun ChapterCard(o: Overview, onChapter: () -> Unit) {
-    val c = o.chapter
-    SectionCard {
-        Text("My chapter", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-        Text("${c.surahName}, verses ${c.from} to ${c.to}", style = MaterialTheme.typography.titleLarge)
-        LinearProgressIndicator(
-            progress = c.understoodPercent / 100f, modifier = Modifier.fillMaxWidth(),
-            trackColor = MaterialTheme.colorScheme.outlineVariant
-        )
-        Text("You know ${c.understoodPercent}% of its words. ${c.started} of ${c.baseWords} base words started.")
-        if (c.started < c.baseWords) {
-            val late = c.daysToFinish > c.daysLeftInGoal
-            Text(
-                "At ${o.settings.newWordsPerDay} new words a day, you'll have met them all in " +
-                    plural(c.daysToFinish, "day") +
-                    if (late) ". Your goal has ${plural(c.daysLeftInGoal, "day")} left." else ".",
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (late) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        TextButton(onClick = onChapter) { Text("Change chapter or pace") }
+internal fun VerseCard(o: Overview, onVerses: () -> Unit) {
+    AppCard {
+        CardHeader(Icons.Rounded.FormatQuote, Accent.GOLD, "Verse practice", o.verseTitle)
+        Box(
+            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background, RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 4.dp),
+            contentAlignment = Alignment.Center
+        ) { ArabicText(o.verseText, size = 29.sp, maxLines = 2) }
+        SoftButton("Go word by word", Modifier.fillMaxWidth(), Icons.Rounded.PlayArrow, onClick = onVerses)
     }
 }
+
+/** The same on and off switch as in the notification panel. */
+@Composable
+private fun RemindersCard(onSettings: () -> Unit, viewModel: SettingsViewModel = viewModel()) {
+    val settings by viewModel.settings.collectAsStateWithLifecycle(null)
+    val s = settings
+    if (s != null && s.anyReminders) AppCard {
+        CardHeader(
+            if (s.paused) Icons.Rounded.NotificationsPaused else Icons.Rounded.NotificationsActive, Accent.CORAL,
+            "Reminders", if (s.paused) "Paused. Nothing will pop up." else reminderSummary(s)
+        ) {
+            Switch(!s.paused, { viewModel.setPaused(!it) }, Modifier.semantics { contentDescription = "Reminders on" })
+        }
+        SoftButton("Change how often", Modifier.fillMaxWidth(), Icons.Rounded.Tune,
+            color = MaterialTheme.colorScheme.surfaceVariant, ink = MaterialTheme.colorScheme.onSurface, onClick = onSettings)
+    }
+}
+
+internal fun minutesLabel(minutes: Int) =
+    if (minutes < 60) "$minutes min" else if (minutes == 60) "1 hour" else "${minutes / 60} hours"
+
+private fun reminderSummary(s: QuizSettings) = listOfNotNull(
+    "Words every ${minutesLabel(s.notificationFrequency)}".takeIf { s.isNotificationEnabled },
+    "verses every ${minutesLabel(s.verseFrequency)}".takeIf { s.versesEnabled }
+).joinToString(", ").replaceFirstChar { it.uppercase() }
 
 /** Android 13+ blocks notifications until the user agrees, so ask with a reason. */
 @Composable
 internal fun ReminderPermissionCard() {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var allowed by remember { mutableStateOf(QuizNotificationManager.canNotify(context)) }
     var refused by remember { mutableStateOf(false) }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { allowed = QuizNotificationManager.canNotify(context) }
-    val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+    fun check() {
         allowed = QuizNotificationManager.canNotify(context)
+        if (allowed) scope.launch { ReminderSwitch.refresh(context.applicationContext) }
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { check() }
+    val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        check()
         refused = !allowed
     }
-    if (allowed) return
     val openSettings = {
         val intent = if (Build.VERSION.SDK_INT >= 26) {
             Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
         } else {
-            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${context.packageName}"))
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
         }
         context.startActivity(intent)
     }
-    SectionCard(color = MaterialTheme.colorScheme.secondaryContainer) {
-        Text("Word reminders are off", style = MaterialTheme.typography.titleMedium)
-        Text("Allow notifications to get quick word quizzes through the day.")
-        Button(onClick = {
+    if (!allowed) AppCard {
+        CardHeader(Icons.Rounded.Notifications, Accent.CORAL, "Turn on reminders", "Quick questions through the day help words stick.")
+        PrimaryButton(if (refused) "Open phone settings" else "Allow reminders") {
             if (Build.VERSION.SDK_INT >= 33 && !refused) request.launch(Manifest.permission.POST_NOTIFICATIONS)
             else openSettings()
-        }) { Text(if (refused) "Open phone settings" else "Allow reminders") }
+        }
     }
 }

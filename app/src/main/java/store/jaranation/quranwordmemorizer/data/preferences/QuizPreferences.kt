@@ -11,7 +11,6 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
-import java.time.LocalDate
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "quiz_settings")
 
@@ -23,9 +22,13 @@ class QuizPreferences(private val context: Context) {
         val SOURCE = stringPreferencesKey("quiz_source")
         val START = intPreferencesKey("start_time")
         val END = intPreferencesKey("end_time")
-        val SELECTED = stringPreferencesKey("selected_word_ids")
-        val DURATION = intPreferencesKey("quiz_duration")
-        val SELECTED_UNTIL = longPreferencesKey("selected_until_day")
+        val VERSES = booleanPreferencesKey("verses_enabled")
+        val VERSE_FREQUENCY = intPreferencesKey("verse_frequency")
+        val VERSES_AT_ONCE = intPreferencesKey("verses_at_once")
+        val NEXT_VERSE = intPreferencesKey("next_verse")
+        val PAUSED = booleanPreferencesKey("paused")
+        val HIDDEN = intPreferencesKey("hidden_questions")
+        val LAST = longPreferencesKey("last_reminder_at")
     }
 
     val quizSettings: Flow<QuizSettings> = context.dataStore.data.map { p ->
@@ -36,9 +39,13 @@ class QuizPreferences(private val context: Context) {
             quizSource = QuizSource.from(p[Keys.SOURCE]),
             startTime = p[Keys.START] ?: d.startTime,
             endTime = p[Keys.END] ?: d.endTime,
-            selectedWordIds = p[Keys.SELECTED]?.split(",")?.mapNotNull { it.toIntOrNull() }?.toSet() ?: emptySet(),
-            quizDuration = p[Keys.DURATION] ?: d.quizDuration,
-            selectedUntilDay = p[Keys.SELECTED_UNTIL] ?: d.selectedUntilDay
+            versesEnabled = p[Keys.VERSES] ?: d.versesEnabled,
+            verseFrequency = p[Keys.VERSE_FREQUENCY] ?: d.verseFrequency,
+            versesAtOnce = p[Keys.VERSES_AT_ONCE] ?: d.versesAtOnce,
+            nextVerse = p[Keys.NEXT_VERSE] ?: d.nextVerse,
+            paused = p[Keys.PAUSED] ?: d.paused,
+            hiddenQuestions = p[Keys.HIDDEN] ?: d.hiddenQuestions,
+            lastReminderAt = p[Keys.LAST] ?: d.lastReminderAt
         )
     }
 
@@ -51,10 +58,14 @@ class QuizPreferences(private val context: Context) {
         it[Keys.END] = endHour
     }
 
-    suspend fun selectWords(wordIds: Set<Int>, days: Int) = context.dataStore.edit {
-        it[Keys.SELECTED] = wordIds.joinToString(",")
-        it[Keys.DURATION] = days
-        it[Keys.SELECTED_UNTIL] = LocalDate.now().toEpochDay() + days - 1
-        if (wordIds.isNotEmpty()) it[Keys.SOURCE] = QuizSource.SELECTED.key
+    suspend fun updateVersesEnabled(enabled: Boolean) = context.dataStore.edit { it[Keys.VERSES] = enabled }
+    suspend fun updateVerseFrequency(minutes: Int) = context.dataStore.edit { it[Keys.VERSE_FREQUENCY] = minutes }
+    suspend fun updateVersesAtOnce(count: Int) = context.dataStore.edit { it[Keys.VERSES_AT_ONCE] = count }
+    suspend fun updateNextVerse(verse: Int) = context.dataStore.edit { it[Keys.NEXT_VERSE] = verse }
+    suspend fun updateLastReminder(millis: Long) = context.dataStore.edit { it[Keys.LAST] = millis }
+
+    suspend fun updatePaused(paused: Boolean, hiddenQuestions: Int = 0) = context.dataStore.edit {
+        it[Keys.PAUSED] = paused
+        it[Keys.HIDDEN] = hiddenQuestions
     }
 }

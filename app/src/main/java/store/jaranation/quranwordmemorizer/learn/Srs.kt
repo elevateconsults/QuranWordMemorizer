@@ -30,6 +30,17 @@ object Srs {
         }
     }
 
+    /** First met and answered right on a reminder. It may have been a guess, so it comes back tomorrow. */
+    fun introduced(card: ReviewCard, today: Long, now: Long): ReviewCard =
+        card.copy(reps = 1, stage = 1, dueDay = today + 1, introducedDay = today, lastReviewedAt = now)
+
+    /** The user says they already know this word well. */
+    fun known(card: ReviewCard, today: Long, now: Long): ReviewCard = card.copy(
+        reps = card.reps + 1, stage = maxOf(card.stage, KNOWN_STAGE + 1), dueDay = today + INTERVALS[KNOWN_STAGE],
+        // Not one of today's new words, so it doesn't use up the daily limit.
+        introducedDay = if (card.reps == 0) 0 else card.introducedDay, lastReviewedAt = now
+    )
+
     /** The user got a missed word right later in the same session. */
     fun recovered(card: ReviewCard, today: Long, now: Long): ReviewCard =
         card.copy(dueDay = today + 1, lastReviewedAt = now)

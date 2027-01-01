@@ -4,6 +4,7 @@ import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
+/** The word list of versions before 1.3. Kept so no one loses data; practice uses [ReviewCard]s. */
 @Entity(tableName = "word_bank")
 data class Word(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,

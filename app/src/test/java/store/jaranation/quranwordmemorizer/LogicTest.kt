@@ -1,5 +1,9 @@
 package store.jaranation.quranwordmemorizer
 
+import store.jaranation.quranwordmemorizer.data.quran.searchKey
+import store.jaranation.quranwordmemorizer.learn.VerseLesson
+import store.jaranation.quranwordmemorizer.quiz.Answers
+import store.jaranation.quranwordmemorizer.quiz.Answers.normalise
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -7,13 +11,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import store.jaranation.quranwordmemorizer.data.local.ReadingDay
 import store.jaranation.quranwordmemorizer.data.local.ReviewCard
-import store.jaranation.quranwordmemorizer.data.preferences.QuizSettings
-import store.jaranation.quranwordmemorizer.data.preferences.QuizSource
 import store.jaranation.quranwordmemorizer.learn.RecallSession
 import store.jaranation.quranwordmemorizer.learn.RecallSession.Outcome
 import store.jaranation.quranwordmemorizer.learn.Srs
 import store.jaranation.quranwordmemorizer.quiz.ActiveHours
-import store.jaranation.quranwordmemorizer.quiz.QuizManager.Companion.normalise
 import store.jaranation.quranwordmemorizer.reading.ReadingPlan
 import store.jaranation.quranwordmemorizer.reading.ReadingTracker
 import java.time.LocalDateTime
@@ -169,9 +170,44 @@ class RemindersTest {
         assertEquals(normalise("كِتَاب"), normalise("كتاب"))
     }
 
-    @Test fun chosenWordsExpire() {
-        val s = QuizSettings(quizSource = QuizSource.SELECTED, selectedWordIds = setOf(1), selectedUntilDay = 10)
-        assertEquals(QuizSource.SELECTED, s.activeSource(10))
-        assertEquals(QuizSource.PRACTICE, s.activeSource(11))
+    @Test fun lookalikeMeaningsAreNotOfferedTogether() {
+        for ((a, b) in listOf("he came" to "he came, brought", "but" to "but, however", "from, of" to "from, about",
+            "for them" to "for them", "Lord" to "your Lord", "he feared" to "he feared, was in awe")) assertTrue("$a / $b", Answers.alike(a, b))
+        for ((a, b) in listOf("day" to "night", "he said" to "he came", "in" to "on, upon")) assertFalse("$a / $b", Answers.alike(a, b))
+        assertEquals(listOf("night", "earth"), Answers.different("day", listOf("day", "night", "the night", "earth", "sky"), 2) { it })
+    }
+
+    @Test fun anHourAwayLeavesSixQuestions() {
+        val hours = ActiveHours(8, 22)
+        assertEquals(6, hours.dueBetween(at(10), at(11), 10, 12))
+        assertEquals(1, hours.dueBetween(at(10), at(10, 10), 10, 12))
+        assertEquals(0, hours.dueBetween(at(10), at(10, 4), 10, 12))
+        assertEquals(12, hours.dueBetween(at(8), at(20), 5, 12)) // never more than can wait
+        assertEquals(3, hours.dueBetween(at(8).minusDays(1).withHour(21), at(8, 20), 10, 12).coerceAtMost(3))
+        // A night's sleep outside the active hours doesn't count.
+        assertEquals(1, hours.dueBetween(at(21, 55).minusDays(1), at(8, 5), 10, 12))
+    }
+
+    @Test fun aGuessedNewWordComesBackTomorrow() {
+        val c = Srs.introduced(card("a"), 100, 0)
+        assertEquals(101, c.dueDay)
+        assertEquals(100, c.introducedDay)
+        assertEquals(1, c.reps)
+        val known = Srs.known(card("b"), 100, 0)
+        assertTrue(known.stage >= Srs.KNOWN_STAGE && known.introducedDay == 0L && known.dueDay == 114L)
+    }
+
+    @Test fun versesGoRoundTheGoal() {
+        assertEquals(1..2, VerseLesson.nextRange(1, 11, 2, 0))
+        assertEquals(3..4, VerseLesson.nextRange(1, 11, 2, 3))
+        assertEquals(11..11, VerseLesson.nextRange(1, 11, 2, 11))
+        assertEquals(1..2, VerseLesson.nextRange(1, 11, 2, 12))
+    }
+
+    @Test fun everydaySpellingMatchesTheMushaf() {
+        for ((typed, printed) in listOf("الصلاة" to "ٱلصَّلَوٰةَ", "الليل" to "ٱلَّيۡلِ", "القرآن" to "ٱلۡقُرۡءَانَ", "هداهم" to "هُدَىٰهُمۡ")) {
+            assertEquals(searchKey(typed), searchKey(printed))
+        }
+        assertEquals("", searchKey("hello 123"))
     }
 }

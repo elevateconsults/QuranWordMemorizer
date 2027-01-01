@@ -19,11 +19,14 @@ enum class ThemeMode { SYSTEM, LIGHT, DARK }
 enum class ReaderMode { ARABIC, BOTH, TRANSLATION }
 enum class Translation(val label: String) { ROWWAD("Rowwad"), ITANI("Itani") }
 
+/** Which words to introduce next. */
+enum class NewWords { CORE, CHAPTER }
+
 data class AppSettings(
     val theme: ThemeMode = ThemeMode.SYSTEM,
     val readerMode: ReaderMode = ReaderMode.ARABIC,
     val translation: Translation = Translation.ROWWAD,
-    val arabicSize: Int = 28,
+    val arabicSize: Int = 32,
     val lastPage: Int = 1,
     val goalType: GoalType = GoalType.MINUTES,
     val goalMinutes: Int = 10,
@@ -31,10 +34,11 @@ data class AppSettings(
     val goalSince: Long = 0,
     val khatmahStartDay: Long = 0,
     val khatmahFinishDay: Long = 0,
-    val newWordsPerDay: Int = 5,
-    val chapterSurah: Int = 1,
+    val newWordsPerDay: Int = 10,
+    val newWordsFrom: NewWords = NewWords.CORE,
+    val chapterSurah: Int = 93, // Ad-Duha
     val chapterFrom: Int = 1,
-    val chapterTo: Int = 7,
+    val chapterTo: Int = 11,
     val chapterDays: Int = 7,
     val chapterStartDay: Long = 0
 )
@@ -53,6 +57,7 @@ class AppPreferences(private val context: Context) {
         val KHATMAH_START = longPreferencesKey("khatmah_start")
         val KHATMAH_FINISH = longPreferencesKey("khatmah_finish")
         val NEW_WORDS = intPreferencesKey("new_words")
+        val NEW_FROM = stringPreferencesKey("new_words_from")
         val SURAH = intPreferencesKey("chapter_surah")
         val FROM = intPreferencesKey("chapter_from")
         val TO = intPreferencesKey("chapter_to")
@@ -77,6 +82,7 @@ class AppPreferences(private val context: Context) {
             khatmahStartDay = p[K.KHATMAH_START] ?: 0,
             khatmahFinishDay = p[K.KHATMAH_FINISH] ?: 0,
             newWordsPerDay = p[K.NEW_WORDS] ?: d.newWordsPerDay,
+            newWordsFrom = p[K.NEW_FROM].toEnum(d.newWordsFrom),
             chapterSurah = p[K.SURAH] ?: d.chapterSurah,
             chapterFrom = p[K.FROM] ?: d.chapterFrom,
             chapterTo = p[K.TO] ?: d.chapterTo,
@@ -100,6 +106,8 @@ class AppPreferences(private val context: Context) {
     suspend fun setArabicSize(size: Int) = context.appStore.edit { it[K.SIZE] = size.coerceIn(20, 44) }
     suspend fun setLastPage(page: Int) = context.appStore.edit { it[K.LAST_PAGE] = page }
     suspend fun setNewWordsPerDay(count: Int) = context.appStore.edit { it[K.NEW_WORDS] = count.coerceIn(1, 20) }
+
+    suspend fun setNewWordsFrom(source: NewWords) = context.appStore.edit { it[K.NEW_FROM] = source.name }
 
     suspend fun setMinutesGoal(minutes: Int) = context.appStore.edit {
         it[K.GOAL_TYPE] = GoalType.MINUTES.name

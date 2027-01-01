@@ -11,26 +11,22 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.BookmarkBorder
-import androidx.compose.material.icons.filled.TextDecrease
-import androidx.compose.material.icons.filled.TextIncrease
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.TextDecrease
+import androidx.compose.material.icons.rounded.TextIncrease
+import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -66,8 +62,12 @@ import store.jaranation.quranwordmemorizer.data.preferences.Translation
 import store.jaranation.quranwordmemorizer.data.quran.QuranDatabase
 import store.jaranation.quranwordmemorizer.data.quran.QuranWord
 import store.jaranation.quranwordmemorizer.ui.components.ArabicText
-import store.jaranation.quranwordmemorizer.ui.components.verseMarker
+import store.jaranation.quranwordmemorizer.ui.components.Choices
+import store.jaranation.quranwordmemorizer.ui.components.RoundButton
+import store.jaranation.quranwordmemorizer.ui.components.Segmented
+import store.jaranation.quranwordmemorizer.ui.components.SubPage
 import store.jaranation.quranwordmemorizer.ui.components.arabicStyle
+import store.jaranation.quranwordmemorizer.ui.components.verseMarker
 import store.jaranation.quranwordmemorizer.ui.viewmodels.PageSection
 import store.jaranation.quranwordmemorizer.ui.viewmodels.ReaderViewModel
 import store.jaranation.quranwordmemorizer.ui.viewmodels.Verse
@@ -75,7 +75,7 @@ import store.jaranation.quranwordmemorizer.ui.viewmodels.WordDetail
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
-fun ReaderScreen(startPage: Int, onBack: () -> Unit, viewModel: ReaderViewModel = viewModel()) {
+fun ReaderScreen(startPage: Int, onBack: () -> Unit, onVerse: (Int, Int) -> Unit, viewModel: ReaderViewModel = viewModel()) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val bookmarked by viewModel.bookmarked.collectAsStateWithLifecycle()
     val pager = rememberPagerState(initialPage = startPage.coerceIn(1, QuranDatabase.PAGES) - 1) { QuranDatabase.PAGES }
@@ -87,44 +87,36 @@ fun ReaderScreen(startPage: Int, onBack: () -> Unit, viewModel: ReaderViewModel 
     val owner = LocalLifecycleOwner.current
     LaunchedEffect(owner) { owner.repeatOnLifecycle(Lifecycle.State.RESUMED) { viewModel.track() } }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Page $page") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, contentDescription = "Back") }
-                },
-                actions = {
-                    IconButton(onClick = { viewModel.resize(-2) }) { Icon(Icons.Filled.TextDecrease, "Smaller text") }
-                    IconButton(onClick = { viewModel.resize(2) }) { Icon(Icons.Filled.TextIncrease, "Larger text") }
-                    IconButton(onClick = { viewModel.toggleBookmark(page) }) {
-                        if (page in bookmarked) Icon(Icons.Filled.Bookmark, "Remove bookmark")
-                        else Icon(Icons.Filled.BookmarkBorder, "Bookmark this page")
-                    }
-                }
-            )
-        }
-    ) { padding ->
-        val s = settings ?: return@Scaffold
-        Column(Modifier.fillMaxSize().padding(padding)) {
-            Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(
-                    ReaderMode.ARABIC to "Arabic", ReaderMode.BOTH to "With translation",
-                    ReaderMode.TRANSLATION to "Translation"
-                ).forEach { (mode, label) ->
-                    FilterChip(s.readerMode == mode, { viewModel.setMode(mode) }, { Text(label) })
-                }
-            }
-            if (s.readerMode != ReaderMode.ARABIC) {
-                Row(
-                    Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+    SubPage("Page $page", onBack, actions = {
+        val clear = Color.Transparent
+        RoundButton(Icons.Rounded.TextDecrease, "Smaller text", color = clear) { viewModel.resize(-2) }
+        RoundButton(Icons.Rounded.TextIncrease, "Larger text", color = clear) { viewModel.resize(2) }
+        val saved = page in bookmarked
+        RoundButton(
+            if (saved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+            if (saved) "Remove bookmark" else "Bookmark this page", Modifier.padding(end = 10.dp),
+            tint = if (saved) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface, color = clear
+        ) { viewModel.toggleBookmark(page) }
+    }) { padding ->
+        val s = settings
+        if (s != null) Column(Modifier.fillMaxSize().padding(padding)) {
+            Column(Modifier.padding(horizontal = 18.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Segmented(
+                    listOf(ReaderMode.ARABIC to "Arabic", ReaderMode.BOTH to "Both", ReaderMode.TRANSLATION to "English"),
+                    s.readerMode, onSelect = viewModel::setMode
+                )
+                if (s.readerMode != ReaderMode.ARABIC) Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Translation by", style = MaterialTheme.typography.bodyMedium,
+                    Text("Translation", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Choices(Translation.entries, s.translation, { it.label }, viewModel::setTranslation)
+                }
+                if (s.readerMode != ReaderMode.TRANSLATION) Row(
+                    Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Rounded.TouchApp, null, Modifier.size(17.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Tap any word for its meaning", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Translation.entries.forEach { t ->
-                        FilterChip(s.translation == t, { viewModel.setTranslation(t) }, { Text(t.label) })
-                    }
                 }
             }
             // Like a printed mushaf, the next page is to the left.
@@ -146,13 +138,19 @@ fun ReaderScreen(startPage: Int, onBack: () -> Unit, viewModel: ReaderViewModel 
     }
 
     detail?.let { d ->
-        ModalBottomSheet(onDismissRequest = { detail = null }) {
-            WordSheet(d) {
-                scope.launch {
-                    viewModel.learn(d.word)
-                    detail = d.copy(learning = true)
-                }
-            }
+        ModalBottomSheet(onDismissRequest = { detail = null }, containerColor = MaterialTheme.colorScheme.surface) {
+            WordSheet(
+                d, asBaseWord = false,
+                onLearn = {
+                    scope.launch {
+                        viewModel.learn(d.word)
+                        detail = viewModel.detail(d.word)
+                    }
+                },
+                onKnown = { scope.launch { viewModel.markKnown(d); detail = null } },
+                onRemove = { scope.launch { viewModel.remove(d); detail = null } },
+                onVerse = { detail = null; onVerse(d.word.surah, d.word.ayah) }
+            )
         }
     }
 }
@@ -168,7 +166,7 @@ private fun Section(
         if (mode != ReaderMode.TRANSLATION) {
             ArabicText("سُورَةُ " + section.surah.nameArabic, size = 30.sp, color = MaterialTheme.colorScheme.primary)
         }
-        Text("${section.surah.name} · ${section.surah.meaning}", style = MaterialTheme.typography.titleMedium,
+        Text("${section.surah.name}, ${section.surah.meaning}", style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.primary)
         if (section.basmalah != null && mode != ReaderMode.TRANSLATION) ArabicText(section.basmalah, size = size.sp)
     }
@@ -255,34 +253,4 @@ private fun VerseText(verses: List<Verse>, size: Int, onWord: (QuranWord) -> Uni
         style = arabicStyle(size.sp, TextAlign.Justify),
         onTextLayout = { layout = it }
     )
-}
-
-@Composable
-internal fun WordSheet(d: WordDetail, onLearn: () -> Unit) {
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 40.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        ArabicText(d.word.text, size = 48.sp)
-        Text(d.word.meaning, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
-        Text(d.word.transliteration, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-            Fact("Base word", d.lemma.text)
-            if (d.lemma.root.isNotBlank()) Fact("Root", d.lemma.root)
-        }
-        Text("${d.reference}. This base word appears ${d.lemma.frequency} times in the Quran.",
-            style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(8.dp))
-        Button(onClick = onLearn, enabled = !d.learning) {
-            Text(if (d.learning) "In your practice" else "Add to my practice")
-        }
-    }
-}
-
-@Composable
-private fun Fact(label: String, arabic: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-        ArabicText(arabic, size = 26.sp)
-    }
 }

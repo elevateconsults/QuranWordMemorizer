@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="186dp" android:orientation="vertical">
+    <FrameLayout android:layout_width="match_parent" android:layout_height="60dp">
+        <ImageView android:id="@+id/verse_others" android:importantForAccessibility="no"
+            android:layout_width="match_parent" android:layout_height="match_parent"
+            android:scaleType="centerInside" android:tint="@color/notification_soft_ink" />
+        <ImageView android:id="@+id/verse_current"
+            android:layout_width="match_parent" android:layout_height="match_parent"
+            android:scaleType="centerInside" android:tint="@color/notification_accent" />
+    </FrameLayout>
+        <TextView android:id="@+id/option_1" style="@style/NotificationOption" />
+        <TextView android:id="@+id/option_2" style="@style/NotificationOption" />
+        <TextView android:id="@+id/option_3" style="@style/NotificationOption" />
+</LinearLayout>
